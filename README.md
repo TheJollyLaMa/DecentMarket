@@ -96,7 +96,9 @@ and the UI routes legacy contract controls using the selected shared wallet chai
 Public prepared-release verification uses Base independently of wallet connection.
 Subscription plans and further product listings require their own configuration.
 Everything now runs on Base. The Polygon and Optimism rows are retired legacy
-records and are not used for new mints, listings or purchases.
+records and are not used for new mints, listings or purchases. The app only
+configures Base (`js/config/contracts.js`); the old Polygon/Amoy deploy script
+lives in `scripts/legacy/polygon/` and its Hardhat networks were removed.
 
 ## Community Escrow Treasury
 

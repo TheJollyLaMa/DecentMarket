@@ -31,6 +31,13 @@ test('Optimism is sunset, not selectable or routable by active configuration', (
   assert.equal(CONTRACTS.base.chainId, '0x2105');
   assert.equal(VERSIONS.find(v => v.href === '/v0.2/').available, false);
 });
+test('Market runtime is Base-only with Base explorer links and no Polygon collection', () => {
+  assert.deepEqual(Object.keys(CONTRACTS), ['base']);
+  assert.equal(getChainConfig('0x89'), undefined);
+  assert.equal(CONTRACTS.base.addresses.DNFT_BUSKING, '0x64D5aDc50E5513975EfF7e9ba366B7eE58586fa3');
+  const toolbar = readFileSync(new URL('../js/components/DecentCanvas/RightToolbar.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(toolbar, /polygon|optimistic\.etherscan/i);
+});
 test('music submissions preserve Busking artist/tip/parent and exact DJuke split requirements', () => {
   const payload = { title: 'Original song', artist: 'Artist', recipient: artist, tipWallet: artist, parentTokenId: 0 };
   assert.deepEqual(validateMusicSubmission(payload), [{ wallet: artist, shareBps: 10000 }]);

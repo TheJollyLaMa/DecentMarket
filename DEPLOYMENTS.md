@@ -23,6 +23,8 @@ Single source of truth for all on-chain deployments of DecentMarket smart contra
 
 Everything in the Decent ecosystem now runs on Base. Polygon and Optimism rows
 are retired legacy history only; they are not used and receive no new listings.
+The Market app configures only Base (8453). The retired Polygon deploy script is
+kept for reference in `scripts/legacy/polygon/`.
 
 ### DeVert paid queue v0.1
 
@@ -293,6 +295,7 @@ base: {
   blockExplorerUrls: ['https://basescan.org'],
   addresses: {
     DNFT: '0xe63EC9f8228720bAAC2fD528C0A6d06B3Dc5439B',
+    DNFT_BUSKING: '0x64D5aDc50E5513975EfF7e9ba366B7eE58586fa3',
     ESCROW: '0x31b07b83e99A9bdF379bf40225b8A80d3804C89d',
   },
 },
