@@ -241,15 +241,14 @@ class RightToolbar extends HTMLElement {
     if (!isMarketAdmin()) throw new Error('Connect the Market admin wallet on Base');
     this._clearModals();
 
-    const chainId = marketEthereum()?.chainId || null;
-    const chainCfg = chainId ? configForChainId(chainId) : null;
     const address = marketEthereum()?.selectedAddress || null;
     const isConnected = !!address;
     const shortAddr = address ? address.slice(0, 6) + "…" + address.slice(-4) : null;
 
-    const activeCfg = chainCfg || (!chainId ? CONTRACTS.base : null);
-    const activeDNFT = activeCfg?.addresses?.DNFT || "";
-    const polygonCfg = CONTRACTS.polygon;
+    // DecentMarket is Base-only; Settings always describes the Base collections.
+    const activeCfg = CONTRACTS.base;
+    const activeDNFT = activeCfg.addresses.DNFT;
+    const baseCfg = CONTRACTS.base;
 
     const panel = document.createElement("div");
     panel.id = "modal-settings";
@@ -325,7 +324,7 @@ class RightToolbar extends HTMLElement {
           padding:10px 12px;
         ">
           <div style="font-size:0.65rem;color:#0088aa;text-transform:uppercase;letter-spacing:0.1em;margin-bottom:6px;">📄 Active Contract</div>
-          <div style="font-size:0.7rem;color:#ff6680;margin-bottom:2px;">${activeCfg?.chainName || "Unsupported network"} DecentNFT</div>
+          <div style="font-size:0.7rem;color:#ff6680;margin-bottom:2px;">${activeCfg.chainName} DecentNFT v0.2</div>
           <div style="
             font-size:0.68rem;color:#aaa;word-break:break-all;margin-bottom:6px;
             padding:4px 6px;background:rgba(0,0,0,0.3);border-radius:4px;
@@ -333,15 +332,15 @@ class RightToolbar extends HTMLElement {
           ${activeDNFT ? `<a href="${activeCfg.blockExplorerUrls[0]}/address/${activeDNFT}" target="_blank" rel="noopener noreferrer" style="font-size:0.65rem;color:#00e5ff;text-decoration:none;border-bottom:1px dashed #00e5ff55;">View on ${activeCfg.chainName} explorer ↗</a>` : ""}
 
           <div style="margin-top:10px;padding-top:8px;border-top:1px solid #00e5ff11;">
-            <div style="font-size:0.7rem;color:#666;margin-bottom:2px;">Polygon v0.1 (legacy)</div>
+            <div style="font-size:0.7rem;color:#888;margin-bottom:2px;">Base DecentNFT v0.3 collection</div>
             <div style="
-              font-size:0.65rem;color:#666;word-break:break-all;margin-bottom:4px;
+              font-size:0.65rem;color:#aaa;word-break:break-all;margin-bottom:4px;
               padding:4px 6px;background:rgba(0,0,0,0.2);border-radius:4px;
-            ">${polygonCfg.addresses.DNFT}</div>
-            <a href="${polygonCfg.blockExplorerUrls[0]}/address/${polygonCfg.addresses.DNFT}"
+            ">${baseCfg.addresses.DNFT_BUSKING}</div>
+            <a href="${baseCfg.blockExplorerUrls[0]}/address/${baseCfg.addresses.DNFT_BUSKING}"
                target="_blank" rel="noopener noreferrer"
-               style="font-size:0.62rem;color:#8247e5;text-decoration:none;border-bottom:1px dashed #8247e555;">
-              View on PolygonScan ↗
+               style="font-size:0.62rem;color:#00e5ff;text-decoration:none;border-bottom:1px dashed #00e5ff55;">
+              View on BaseScan ↗
             </a>
           </div>
         </div>
@@ -1672,8 +1671,8 @@ class RightToolbar extends HTMLElement {
           <div style="font-size:0.65rem;color:#008844;text-transform:uppercase;letter-spacing:0.1em;margin-bottom:6px;">📍 Contract Address</div>
           ${escrowAddress
             ? `<div style="color:#00ff88;font-size:0.7rem;word-break:break-all;">${escrowAddress}</div>
-               <a href="https://optimistic.etherscan.io/address/${escrowAddress}" target="_blank" rel="noopener noreferrer"
-                  style="color:#00cc66;font-size:0.65rem;text-decoration:none;display:inline-block;margin-top:4px;">↗ Optimistic Etherscan</a>`
+               <a href="${chainCfg.blockExplorerUrls[0]}/address/${escrowAddress}" target="_blank" rel="noopener noreferrer"
+                  style="color:#00cc66;font-size:0.65rem;text-decoration:none;display:inline-block;margin-top:4px;">↗ BaseScan</a>`
             : `<div style="color:#888;font-size:0.7rem;">⚠ Not yet deployed — see <a href="docs/ESCROW.md" style="color:#00cc66;">docs/ESCROW.md</a> for Remix instructions</div>`
           }
         </div>
