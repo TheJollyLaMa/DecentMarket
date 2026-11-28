@@ -3,7 +3,7 @@
 Current UI: [mint lanes and space filters](./MINT-LANES.md) supersede the
 initial public release shelf described below. Prepared-release verification
 and purchase links remain on the 3D collectibles, while the Studio is embedded
-in the right mint panel. Optimism routing is now archived/disabled.
+in the right mint panel. Optimism routing is retired; everything runs on Base.
 
 ## Provenance and scope
 

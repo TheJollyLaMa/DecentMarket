@@ -88,14 +88,15 @@ steward approval gates. No deployment is authorized by this repository change.
 | Network | Chain ID | Symbol | DecentNFT | DecentEscrow |
 |---------|----------|--------|-----------|--------------|
 | Base Mainnet | 8453 (0x2105) | ETH | [`0xe63EC9f8228720bAAC2fD528C0A6d06B3Dc5439B`](https://basescan.org/address/0xe63EC9f8228720bAAC2fD528C0A6d06B3Dc5439B) (v0.2) | [`0x31b07b83e99A9bdF379bf40225b8A80d3804C89d`](https://basescan.org/address/0x31b07b83e99A9bdF379bf40225b8A80d3804C89d) |
-| Polygon Mainnet | 137 (0x89) | MATIC | `0x4cE20F0bbF7eA38488F9c9555EfD2b502E86A53E` (v0.1) | — |
-| Optimism Mainnet | 10 (0xa) | ETH | `0xe870f7b1D10C41dbc6b75598a5308B9a2Bb52958` (v0.2, legacy) | `0x23A457AD3C33d68E4fAd2FCa7c5d9a511E0C350e` (legacy) |
+| Polygon Mainnet (retired) | 137 (0x89) | MATIC | `0x4cE20F0bbF7eA38488F9c9555EfD2b502E86A53E` (v0.1, retired) | — |
+| Optimism Mainnet (retired) | 10 (0xa) | ETH | `0xe870f7b1D10C41dbc6b75598a5308B9a2Bb52958` (v0.2, retired) | `0x23A457AD3C33d68E4fAd2FCa7c5d9a511E0C350e` (retired) |
 
 Base is the current default deployment. DecentNFT and DecentEscrow are deployed,
 and the UI routes legacy contract controls using the selected shared wallet chain.
 Public prepared-release verification uses Base independently of wallet connection.
 Subscription plans and further product listings require their own configuration.
-Optimism is sunset/archived and is not available in active contract routing.
+Everything now runs on Base. The Polygon and Optimism rows are retired legacy
+records and are not used for new mints, listings or purchases.
 
 ## Community Escrow Treasury
 
@@ -208,7 +209,7 @@ See [`docs/decenthead-v1-metadata.json`](./docs/decenthead-v1-metadata.json) for
       "repo_url":     "https://github.com/TheJollyLaMa/DecentMarket",
       "commit":       "https://github.com/TheJollyLaMa/DecentMarket/commit/HEAD",
       "artifact_cid": "ipfs://<artifact-cid>",
-      "opensea_url":  "https://opensea.io/assets/optimism/<contract>/<token-id>"
+      "opensea_url":  "https://opensea.io/assets/base/<contract>/<token-id>"
     }
   }
 }
