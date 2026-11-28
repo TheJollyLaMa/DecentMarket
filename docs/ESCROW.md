@@ -9,7 +9,7 @@ On-chain escrow for Decent Agency DNFT supporter sales, subscription management,
 | Network | Address | Explorer |
 |---------|---------|----------|
 | Base Mainnet (current) | `0x31b07b83e99A9bdF379bf40225b8A80d3804C89d` | [BaseScan](https://basescan.org/address/0x31b07b83e99A9bdF379bf40225b8A80d3804C89d) |
-| Optimism Mainnet | `0x23A457AD3C33d68E4fAd2FCa7c5d9a511E0C350e` | [Optimistic Etherscan](https://optimistic.etherscan.io/address/0x23A457AD3C33d68E4fAd2FCa7c5d9a511E0C350e) |
+| Optimism Mainnet (retired) | `0x23A457AD3C33d68E4fAd2FCa7c5d9a511E0C350e` | [Optimistic Etherscan](https://optimistic.etherscan.io/address/0x23A457AD3C33d68E4fAd2FCa7c5d9a511E0C350e) |
 
 The Base deployment is the current DecentMarket escrow. Its UI operations use
 the connected network’s configured escrow and token addresses. Base listings and
@@ -19,8 +19,8 @@ subscription plans still need to be created before those purchase flows are live
 
 ## Legacy Optimism Deployment Reference
 
-The following Remix procedure documents the earlier Optimism deployment. Do not
-repeat it to configure the current Base deployment.
+Retired legacy history: the following Remix procedure documents the earlier
+Optimism deployment, which is no longer used. Do not repeat it to configure the current Base deployment.
 
 ### Steps
 

@@ -170,8 +170,8 @@ automatic ENS transaction, upload, primary-name change, or preview pin.
   ownership. No dirty Busking/Canopy worktree was modified or published.
 - The frozen Head v2 distribution is unmodified; Market styles and portal
   actions live in host modules. Shared upload credentials stay session-only.
-- Optimism remains archived; Base escrow settlement is explicit. The legacy
-  Polygon NFT configuration is retained, not silently migrated or relisted.
+- Optimism is retired; Base escrow settlement is explicit. The retired legacy
+  Polygon NFT configuration is retained as a record, not migrated or relisted.
 - Future release work still needs steward UI approval, version choice, source
   archive/artwork freeze, CI/Pages verification and the Market Supporter mint.
   Discord activation remains separately disabled by steward choice.
