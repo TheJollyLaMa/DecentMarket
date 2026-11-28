@@ -104,7 +104,7 @@ class AboutModal extends HTMLElement {
             <ul>
               <li><img src="./img/IPFS_Logo.png"/> <a href="https://w3s.link" target="_blank">Web3.Storage Console</a></li>
               <li><img src="./img/MetaMaskFox.png"/> <a href="https://metamask.io/" target="_blank">MetaMask</a></li>
-              <li><img src="./img/Ommm.png"/> <a href="https://app.uniswap.org/explore/tokens/polygon/0x1a74f818F1b42dBFcE449c7Fa93B107C6e4A2433" target="_blank">Buy Ommm on Uniswap</a></li>
+              <li><img src="./img/Ommm.png"/> <a href="https://basescan.org/token/0xD3244Ac3552e983bdf2b9DD5c0FE51410447b778" target="_blank" rel="noopener noreferrer">Ommm on Base</a></li>
             </ul>
           </div>
 
