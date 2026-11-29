@@ -1,6 +1,6 @@
 /**
  * Contract configuration for DecentMarket.
- * Each key is a chain identifier; add new chains here as support expands.
+ * DecentMarket is Base-only (chain 8453); retired chains are recorded in DEPLOYMENTS.md.
  */
 export const CONTRACTS = {
   base: {
@@ -11,42 +11,12 @@ export const CONTRACTS = {
     blockExplorerUrls: ['https://basescan.org'],
     addresses: {
       DNFT: '0xe63EC9f8228720bAAC2fD528C0A6d06B3Dc5439B',
+      DNFT_BUSKING: '0x64D5aDc50E5513975EfF7e9ba366B7eE58586fa3',
       ESCROW: '0x31b07b83e99A9bdF379bf40225b8A80d3804C89d',
       BNUT: '0x25ACb773159Af5a5c672DEfe31C7Fff6a9A93736',
       USDC: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
     },
   },
-  polygon: {
-    chainId: '0x89',        // 137 in decimal
-    chainName: 'Polygon Mainnet',
-    nativeCurrency: { name: 'MATIC', symbol: 'MATIC', decimals: 18 },
-    rpcUrls: ['https://polygon-rpc.com'],
-    blockExplorerUrls: ['https://polygonscan.com'],
-    addresses: {
-      DNFT: '0x4cE20F0bbF7eA38488F9c9555EfD2b502E86A53E',
-    },
-  },
-  // Legacy networks remain available as address records; MetaMask controls switching.
-  // ethereum: {
-  //   chainId: '0x1',
-  //   chainName: 'Ethereum Mainnet',
-  //   nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-  //   rpcUrls: ['https://mainnet.infura.io/v3/YOUR_KEY'],
-  //   blockExplorerUrls: ['https://etherscan.io'],
-  //   addresses: {
-  //     DNFT: '',
-  //   },
-  // },
-  // arbitrum: {
-  //   chainId: '0xa4b1',
-  //   chainName: 'Arbitrum One',
-  //   nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-  //   rpcUrls: ['https://arb1.arbitrum.io/rpc'],
-  //   blockExplorerUrls: ['https://arbiscan.io'],
-  //   addresses: {
-  //     DNFT: '',
-  //   },
-  // },
 };
 
 /** Chain IDs for all currently supported networks. */

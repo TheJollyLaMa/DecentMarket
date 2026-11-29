@@ -14,9 +14,9 @@ class RightAnkhDropdown extends HTMLElement {
             <div>
               <div class="token-balance">⧉ ⊙ ⚸ ⊙ ⧉</div>
               <div class="dropdown-option">
-                <img src="./img/Uniswap_Logo.png" alt="Uni" class="dropdown-icon" />
-                <a href="https://app.uniswap.org/explore/tokens/polygon/0x1a74f818F1b42dBFcE449c7Fa93B107C6e4A2433" target="_blank">
-                  Buy/Sell on Uniswap
+                <img src="./img/Ommm.png" alt="" class="dropdown-icon" />
+                <a href="https://basescan.org/token/0xD3244Ac3552e983bdf2b9DD5c0FE51410447b778" target="_blank" rel="noopener noreferrer">
+                  Ommm on Base
                 </a>
               </div>
             </div>
@@ -127,13 +127,15 @@ class RightAnkhDropdown extends HTMLElement {
       const signer = await provider.getSigner();
       const address = signer.address;
 
+      // Shared Ommm v1 on Base, read directly from Base whatever network the wallet is on.
+      const base = new ethers.JsonRpcProvider('https://mainnet.base.org', 8453, { staticNetwork: true });
       const ommm = new ethers.Contract(
-        '0x1a74f818F1b42dBFcE449c7Fa93B107C6e4A2433',
+        '0xD3244Ac3552e983bdf2b9DD5c0FE51410447b778',
         [
           "function balanceOf(address owner) view returns (uint256)",
           "function decimals() view returns (uint8)"
         ],
-        signer
+        base
       );
 
       const [raw, decimals] = await Promise.all([

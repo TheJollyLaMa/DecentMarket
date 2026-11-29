@@ -8,9 +8,9 @@ Single source of truth for all on-chain deployments of DecentMarket smart contra
 
 | Network | Contract | Version | Address | ABI | Explorer |
 |---------|----------|---------|---------|-----|----------|
-| Polygon Mainnet | DecentNFT | v0.1 | `0x4cE20F0bbF7eA38488F9c9555EfD2b502E86A53E` | not tracked in repo | [Polygonscan](https://polygonscan.com/address/0x4cE20F0bbF7eA38488F9c9555EfD2b502E86A53E) |
-| Optimism Mainnet | DecentNFT | v0.2 | `0xe870f7b1D10C41dbc6b75598a5308B9a2Bb52958` | `abis/DecentNFT_v0.2.json` | [Optimism Etherscan](https://optimistic.etherscan.io/address/0xe870f7b1D10C41dbc6b75598a5308B9a2Bb52958) |
-| Optimism Mainnet | DecentEscrow | v0.1 | `0x23A457AD3C33d68E4fAd2FCa7c5d9a511E0C350e` | `abis/DecentEscrow_v0.1.json` | [Optimism Etherscan](https://optimistic.etherscan.io/address/0x23A457AD3C33d68E4fAd2FCa7c5d9a511E0C350e) |
+| Polygon Mainnet (retired) | DecentNFT | v0.1 | `0x4cE20F0bbF7eA38488F9c9555EfD2b502E86A53E` | not tracked in repo | [Polygonscan](https://polygonscan.com/address/0x4cE20F0bbF7eA38488F9c9555EfD2b502E86A53E) |
+| Optimism Mainnet (retired) | DecentNFT | v0.2 | `0xe870f7b1D10C41dbc6b75598a5308B9a2Bb52958` | `abis/DecentNFT_v0.2.json` | [Optimism Etherscan](https://optimistic.etherscan.io/address/0xe870f7b1D10C41dbc6b75598a5308B9a2Bb52958) |
+| Optimism Mainnet (retired) | DecentEscrow | v0.1 | `0x23A457AD3C33d68E4fAd2FCa7c5d9a511E0C350e` | `abis/DecentEscrow_v0.1.json` | [Optimism Etherscan](https://optimistic.etherscan.io/address/0x23A457AD3C33d68E4fAd2FCa7c5d9a511E0C350e) |
 | Base Mainnet | DecentNFT | v0.2 | `0xe63EC9f8228720bAAC2fD528C0A6d06B3Dc5439B` | legacy app collection | [BaseScan](https://basescan.org/address/0xe63EC9f8228720bAAC2fD528C0A6d06B3Dc5439B) |
 | Base Mainnet | DecentNFT | v0.3 | `0x64D5aDc50E5513975EfF7e9ba366B7eE58586fa3` | `abis/DecentNFT_v0.3.json` | [BaseScan](https://basescan.org/address/0x64D5aDc50E5513975EfF7e9ba366B7eE58586fa3) |
 | Base Mainnet | DecentJukeBox | v0.1 | `0x153ef59a57C9A88cbB7822252B5d9D0B11E48F0E` | `abis/DecentJukeBox_v0.1.json` | [BaseScan](https://basescan.org/address/0x153ef59a57C9A88cbB7822252B5d9D0B11E48F0E) |
@@ -20,6 +20,11 @@ Single source of truth for all on-chain deployments of DecentMarket smart contra
 | Base Mainnet | DecentBuskingTipRouter | v0.1 | `0xAa0207731e9F836273634F7B08cE87FfAA125183` | `abis/DecentBuskingTipRouter.json` | [BaseScan verified source (exact match)](https://basescan.org/address/0xAa0207731e9F836273634F7B08cE87FfAA125183#code) |
 | Base Mainnet | DecentBuskingTipRouter | v0.2 | `0xf774E24cda0732Fa57B167A57D30204842df30DD` | `abis/DecentBuskingTipRouter_v0.2.json` | [Sourcify exact match](https://repo.sourcify.dev/8453/0xf774E24cda0732Fa57B167A57D30204842df30DD) |
 | Base Mainnet | DecentSongSplitWalletFactory | v0.1 | `0x05D1151d75b4369343f983F5F0233bdcEc5ba84A` | `abis/DecentSongSplitWalletFactory_v0.1.json` | [Sourcify exact match](https://repo.sourcify.dev/8453/0x05D1151d75b4369343f983F5F0233bdcEc5ba84A) |
+
+Everything in the Decent ecosystem now runs on Base. Polygon and Optimism rows
+are retired legacy history only; they are not used and receive no new listings.
+The Market app configures only Base (8453). The retired Polygon deploy script is
+kept for reference in `scripts/legacy/polygon/`.
 
 ### DeVert paid queue v0.1
 
@@ -232,7 +237,11 @@ off-chain CREATE2 prediction matches. The DecentBusking worker reads it via
 `SONG_SPLIT_WALLET_FACTORY` / `SONG_SPLIT_WALLET_IMPLEMENTATION`; the site via
 `songSplitWalletFactory` / `songSplitWalletImplementation`.
 
-### Supported Escrow Tokens (Optimism Mainnet)
+### Retired Optimism Escrow Tokens (legacy history)
+
+These tokens applied only to the retired Optimism escrow. Current Base escrow
+tokens are ETH, Base USDC `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` and
+Base BNUT (see the README).
 
 | Token | Symbol | Address | Decimals | Notes |
 |-------|--------|---------|----------|-------|
@@ -275,17 +284,19 @@ The UI selects the correct contract address based on the user's active MetaMask 
 **Config file:** [`js/config/contracts.js`](js/config/contracts.js)
 
 Each entry in the `CONTRACTS` object maps a network key to its chain ID, RPC, block explorer, and
-contract addresses. Example (Optimism):
+contract addresses. Example (Base, the current chain):
 
 ```js
-optimism: {
-  chainId: '0xa',         // 10 in decimal
-  chainName: 'Optimism Mainnet',
+base: {
+  chainId: '0x2105',        // 8453 in decimal
+  chainName: 'Base Mainnet',
   nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-  rpcUrls: ['https://mainnet.optimism.io'],
-  blockExplorerUrls: ['https://optimistic.etherscan.io'],
+  rpcUrls: ['https://mainnet.base.org'],
+  blockExplorerUrls: ['https://basescan.org'],
   addresses: {
-    DNFT: '0xe870f7b1D10C41dbc6b75598a5308B9a2Bb52958',
+    DNFT: '0xe63EC9f8228720bAAC2fD528C0A6d06B3Dc5439B',
+    DNFT_BUSKING: '0x64D5aDc50E5513975EfF7e9ba366B7eE58586fa3',
+    ESCROW: '0x31b07b83e99A9bdF379bf40225b8A80d3804C89d',
   },
 },
 ```

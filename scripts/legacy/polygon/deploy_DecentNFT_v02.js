@@ -1,8 +1,10 @@
-// scripts/deploy_DecentNFT_v02.js
+// scripts/legacy/polygon/deploy_DecentNFT_v02.js
+// RETIRED: historical Polygon/Amoy DecentNFT v0.2 deploy. DecentMarket is Base-only (8453);
+// the amoy/polygon Hardhat networks were removed, so this is kept for reference only.
 // Deployment script for DecentNFT_v0.2 (ERC-1155 editionable NFT contract)
 //
 // Usage:
-//   npx hardhat run scripts/deploy_DecentNFT_v02.js --network <network>
+//   npx hardhat run scripts/legacy/polygon/deploy_DecentNFT_v02.js --network <network>
 //
 // Required environment variables (set in .env):
 //   PRIVATE_KEY           – Deployer private key (receives DEFAULT_ADMIN_ROLE)
