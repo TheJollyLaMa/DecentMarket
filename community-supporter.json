@@ -1,7 +1,8 @@
 {
   "chainId": 8453,
-  "collectionAddress": null,
+  "collectionAddress": "0xe63EC9f8228720bAAC2fD528C0A6d06B3Dc5439B",
+  "minterAddress": null,
   "listingsAddress": null,
   "campaignServiceUrl": "https://decentbusking.onrender.com",
-  "warning": "Deployment and fee/gift recipient approval are separate. Do not substitute the legacy Agency collection or escrow."
+  "warning": "The collection is the existing Base DecentNFT v0.2. Creator minting and sales stay disabled until a separately reviewed sidecar and seller-listings contract are deployed and configured. Do not substitute the legacy Agency escrow."
 }

@@ -1,47 +1,55 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-import "./DecentNFT_v0.3.sol";
+import "@openzeppelin/contracts/access/AccessControl.sol";
+import "@openzeppelin/contracts/utils/Address.sol";
 import "@openzeppelin/contracts/utils/Pausable.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import "@openzeppelin/contracts/utils/Strings.sol";
-import "@openzeppelin/contracts/utils/TransientSlot.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "@openzeppelin/contracts/token/ERC721/IERC721.sol";
+import "@openzeppelin/contracts/token/ERC721/utils/ERC721Holder.sol";
+import "@openzeppelin/contracts/token/ERC1155/IERC1155.sol";
+import "@openzeppelin/contracts/token/ERC1155/utils/ERC1155Holder.sol";
+
+/// @dev The subset of the live DecentNFT v0.2 Supporter collection used by the sidecar.
+interface IDecentNFTv02 {
+    enum TokenKind { Product, Achievement }
+    function registerToken(uint256 maxSupply_, string calldata tokenURI_, TokenKind kind_, address royaltyReceiver, uint96 royaltyFeeBps)
+        external returns (uint256 tokenId);
+    function mintProduct(address to, uint256 tokenId, uint256 amount) external;
+    function setTokenRoyalty(uint256 tokenId, address receiver, uint96 feeBps) external;
+}
 
 /**
- * @title DecentNFT_v0.4
- * @notice DecentNFT v0.3 (Product/Achievement lanes, Multicall, owner batch) plus
- *         self-service creator permissions for community Supporter releases.
+ * @title CreatorSupporterMinter v0.1
+ * @notice Creator self-service sidecar for the EXISTING Base DecentNFT v0.2 Supporter
+ *         collection. The collection admin grants this contract DEFAULT_ADMIN_ROLE on v0.2;
+ *         creators then register and mint their own Product tokens into that shared
+ *         collection without holding any v0.2 role. Nothing about v0.2, its existing tokens,
+ *         holders or reads changes.
  *
- * Creator lane
- * ------------
- *   CREATOR_ROLE wallets can register and mint their OWN Product tokens for
- *   Canopy projects approved by the admin. Each creator product:
- *     - records the creator in `creatorOf`, `TokenRegistered.creator` and
- *       `EditionMinted.minter`;
- *     - is minted to the creator, except for an explicitly selected gift to
- *       the configured Agency recipient (no arbitrary recipients);
- *     - has a finite supply within the creator's edition limit;
- *     - has a per-token ERC-2981 royalty paid to the creator, capped by
- *       `creatorRoyaltyCapBps`;
- *     - is locked against admin minting, admin royalty changes and admin URI
- *       changes, so the admin cannot mint as or impersonate the creator.
- *   Creators cannot grant/revoke roles, register Achievement tokens or mint any
- *   product they did not register. Atomic creator batches use `multicall`.
+ * Only the creator surface ported from the (superseded, never deployed) DecentNFT v0.4
+ * is exposed: creator authorization and limits, steward Canopy project approvals with
+ * epoch invalidation on revocation, register-and-mint (optionally with an edition gift),
+ * further mints of the caller's own products, capped creator royalty updates, pause and
+ * stray-asset recovery. The sidecar never forwards arbitrary calls, never grants or
+ * revokes v0.2 roles, never touches Achievement tokens and only mints or re-royalties
+ * token IDs it registered itself, for the creator it registered them for.
  *
- * Emergency controls
- * ------------------
- *   PAUSER_ROLE (or the admin) can pause all minting and creator self-service.
- *   Only the admin unpauses. Transfers of existing tokens are never paused.
- *   The contract has no payable entry points, but stray ERC-20/ERC-721 tokens or
- *   forced ETH can be recovered by the admin. Recovery cannot touch this
- *   collection's own tokens.
+ * Differences from v0.4 imposed by v0.2 (not upgradeable, admin functions not virtual):
+ *   - v0.2 `creatorOf`, `TokenRegistered.creator` and `EditionMinted.minter` record this
+ *     sidecar. The creator is recorded here in `productCreator`, `CreatorProductRegistered`
+ *     and `CreatorProjectLinked`, and is the token's ERC-2981 royalty receiver.
+ *   - v0.2 admins other than this sidecar keep their existing powers and can still mint,
+ *     re-royalty or re-URI any token, including creator products. v0.4's admin lock-out
+ *     cannot be retrofitted; it is an operational policy for the v0.2 admin instead.
+ *   - Pause stops this sidecar only; v0.2 itself has no pause.
+ *   - No `multicall`: each creator release is its own transaction.
  */
-contract DecentNFT_v0_4 is DecentNFT_v0_3, Pausable, ReentrancyGuardTransient {
+contract CreatorSupporterMinter_v0_1 is AccessControl, Pausable, ReentrancyGuardTransient, ERC1155Holder, ERC721Holder {
     using SafeERC20 for IERC20;
-    using TransientSlot for *;
 
     bytes32 public constant CREATOR_ROLE = keccak256("CREATOR_ROLE");
     bytes32 public constant PAUSER_ROLE = keccak256("PAUSER_ROLE");
@@ -50,13 +58,10 @@ contract DecentNFT_v0_4 is DecentNFT_v0_3, Pausable, ReentrancyGuardTransient {
     uint96 public constant MAX_CREATOR_ROYALTY_BPS = 1_000;
     uint64 public constant INITIAL_CREATOR_PROJECT_LIMIT = 10;
 
-    // Transient authorization windows are consumed before any receiver callback.
-    bytes32 private constant REGISTERING_CREATOR_SLOT =
-        keccak256("decentnft.v0_4.registeringCreator");
-    bytes32 private constant MINTING_CREATOR_SLOT =
-        keccak256("decentnft.v0_4.mintingCreator");
+    /// @notice The shared DecentNFT v0.2 collection the sidecar mints into.
+    IDecentNFTv02 public immutable collection;
 
-    /// @notice Royalty cap (basis points) applied to new creator products.
+    /// @notice Royalty cap (basis points) applied to creator products.
     uint96 public creatorRoyaltyCapBps;
 
     /// @notice Approved recipient for optional edition gifts; zero disables gifts.
@@ -90,6 +95,8 @@ contract DecentNFT_v0_4 is DecentNFT_v0_3, Pausable, ReentrancyGuardTransient {
         uint96 royaltyFeeBps,
         uint256 maxSupply
     );
+    event CreatorEditionMinted(uint256 indexed tokenId, address indexed creator, address indexed to, uint256 amount);
+    event CreatorProductRoyaltyUpdated(uint256 indexed tokenId, address indexed creator, uint96 royaltyFeeBps);
     event CreatorRoyaltyCapUpdated(uint96 capBps);
     event EditionGiftRecipientUpdated(address indexed recipient);
     event CreatorEditionsGifted(
@@ -98,9 +105,8 @@ contract DecentNFT_v0_4 is DecentNFT_v0_3, Pausable, ReentrancyGuardTransient {
         address indexed recipient,
         uint256 amount
     );
-    event Recovered(address indexed asset, address indexed to, uint256 amountOrTokenId);
+    event Recovered(address indexed asset, address indexed to, uint256 tokenId, uint256 amount);
 
-    error CreatorProductLocked(uint256 tokenId);
     error NotProductCreator(uint256 tokenId, address account);
     error CreatorNotAuthorized(address creator);
     error CreatorProjectNotApproved(address creator, bytes32 projectHash);
@@ -114,20 +120,22 @@ contract DecentNFT_v0_4 is DecentNFT_v0_3, Pausable, ReentrancyGuardTransient {
     error ZeroAddress();
     error InvalidGiftRecipient();
     error GiftRecipientMismatch(address expected, address configured);
-    error CannotRecoverCollectionTokens();
 
-    constructor(
-        string memory baseURI_,
-        address royaltyReceiver,
-        uint96 royaltyFeeBps,
-        uint96 creatorRoyaltyCapBps_
-    ) DecentNFT_v0_3(baseURI_, royaltyReceiver, royaltyFeeBps) {
+    /**
+     * @param collection_            Live DecentNFT v0.2 collection (Base: 0xe63E…439B).
+     * @param initialAdmin           Sidecar admin (and initial pauser); not a v0.2 role.
+     * @param creatorRoyaltyCapBps_  Creator royalty cap, at most MAX_CREATOR_ROYALTY_BPS.
+     */
+    constructor(address collection_, address initialAdmin, uint96 creatorRoyaltyCapBps_) {
+        if (collection_ == address(0) || initialAdmin == address(0)) revert ZeroAddress();
+        collection = IDecentNFTv02(collection_);
         _setCreatorRoyaltyCap(creatorRoyaltyCapBps_);
-        _grantRole(PAUSER_ROLE, msg.sender);
+        _grantRole(DEFAULT_ADMIN_ROLE, initialAdmin);
+        _grantRole(PAUSER_ROLE, initialAdmin);
     }
 
     // -------------------------------------------------------------------------
-    // Creator administration (DEFAULT_ADMIN_ROLE)
+    // Creator administration (sidecar DEFAULT_ADMIN_ROLE)
     // -------------------------------------------------------------------------
 
     /**
@@ -176,7 +184,7 @@ contract DecentNFT_v0_4 is DecentNFT_v0_3, Pausable, ReentrancyGuardTransient {
         emit CreatorProjectApproval(creator, projectHash, projectId, approved);
     }
 
-    /// @notice Revoke a creator. Their existing products stay theirs and stay locked.
+    /// @notice Revoke a creator. Their existing products stay theirs.
     function revokeCreator(address creator) external onlyRole(DEFAULT_ADMIN_ROLE) {
         _revokeRole(CREATOR_ROLE, creator);
         emit CreatorRevoked(creator);
@@ -188,7 +196,7 @@ contract DecentNFT_v0_4 is DecentNFT_v0_3, Pausable, ReentrancyGuardTransient {
 
     /// @notice Set the Agency gift recipient, or zero to disable edition gifts.
     function setEditionGiftRecipient(address recipient) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        if (recipient == address(this)) revert InvalidGiftRecipient();
+        if (recipient == address(this) || recipient == address(collection)) revert InvalidGiftRecipient();
         editionGiftRecipient = recipient;
         emit EditionGiftRecipientUpdated(recipient);
     }
@@ -207,7 +215,7 @@ contract DecentNFT_v0_4 is DecentNFT_v0_3, Pausable, ReentrancyGuardTransient {
     // -------------------------------------------------------------------------
 
     /**
-     * @notice Register a new Product owned by the caller and mint `amount`
+     * @notice Register a new v0.2 Product owned by the caller and mint `amount`
      *         editions to the caller.
      * @param amount          Editions minted now (> 0).
      * @param maxSupply_      Finite supply, 1..maxEditionsPerProduct.
@@ -246,6 +254,119 @@ contract DecentNFT_v0_4 is DecentNFT_v0_3, Pausable, ReentrancyGuardTransient {
         return _registerAndMintProduct(amount, maxSupply_, tokenURI_, royaltyReceiver, royaltyFeeBps, projectHash, expectedRecipient);
     }
 
+    /// @notice Mint more editions of the caller's own product, to the caller.
+    function mintCreatorProduct(uint256 tokenId, uint256 amount)
+        external
+        whenNotPaused
+        nonReentrant
+        onlyRole(CREATOR_ROLE)
+    {
+        address creator = _requireOwnProduct(tokenId);
+        _checkCreatorProject(creator, productProject[tokenId]);
+        _creatorMint(creator, tokenId, amount, address(0));
+    }
+
+    /// @notice Mint more of the caller's own product with an explicit edition gift.
+    function mintCreatorProductWithGift(uint256 tokenId, uint256 amount, address expectedRecipient)
+        external
+        whenNotPaused
+        nonReentrant
+        onlyRole(CREATOR_ROLE)
+    {
+        address creator = _requireOwnProduct(tokenId);
+        _checkCreatorProject(creator, productProject[tokenId]);
+        _checkGiftRecipient(expectedRecipient);
+        _creatorMint(creator, tokenId, amount, expectedRecipient);
+    }
+
+    /**
+     * @notice Change the caller's own product royalty rate, within the cap. Remains
+     *         available after creator revocation and while paused, like v0.4.
+     */
+    function setCreatorProductRoyalty(uint256 tokenId, address receiver, uint96 feeBps)
+        external
+        nonReentrant
+    {
+        address creator = _requireOwnProduct(tokenId);
+        _checkCreatorRoyalty(receiver, feeBps);
+        collection.setTokenRoyalty(tokenId, receiver, feeBps);
+        emit CreatorProductRoyaltyUpdated(tokenId, creator, feeBps);
+    }
+
+    // -------------------------------------------------------------------------
+    // Admin recovery of stray assets (A Decent Agency prototype policy)
+    // -------------------------------------------------------------------------
+
+    function recoverERC20(address token, address to, uint256 amount)
+        external
+        nonReentrant
+        onlyRole(DEFAULT_ADMIN_ROLE)
+    {
+        _checkRecovery(token, to);
+        IERC20(token).safeTransfer(to, amount);
+        emit Recovered(token, to, 0, amount);
+    }
+
+    function recoverERC721(address token, uint256 tokenId, address to)
+        external
+        nonReentrant
+        onlyRole(DEFAULT_ADMIN_ROLE)
+    {
+        _checkRecovery(token, to);
+        IERC721(token).safeTransferFrom(address(this), to, tokenId);
+        emit Recovered(token, to, tokenId, 1);
+    }
+
+    /// @notice Recover ERC-1155 editions sent here by mistake (the sidecar never mints to itself).
+    function recoverERC1155(address token, uint256 tokenId, uint256 amount, address to)
+        external
+        nonReentrant
+        onlyRole(DEFAULT_ADMIN_ROLE)
+    {
+        _checkRecovery(token, to);
+        IERC1155(token).safeTransferFrom(address(this), to, tokenId, amount, "");
+        emit Recovered(token, to, tokenId, amount);
+    }
+
+    /// @notice Recover force-sent ETH (the sidecar has no payable entry points).
+    function recoverETH(address payable to, uint256 amount)
+        external
+        nonReentrant
+        onlyRole(DEFAULT_ADMIN_ROLE)
+    {
+        if (to == address(0)) revert ZeroAddress();
+        Address.sendValue(to, amount);
+        emit Recovered(address(0), to, 0, amount);
+    }
+
+    // -------------------------------------------------------------------------
+    // Views
+    // -------------------------------------------------------------------------
+
+    /// @notice Creator of a sidecar-registered v0.2 token; zero for every other token.
+    function productCreator(uint256 tokenId) external view returns (address) {
+        return _productCreator[tokenId];
+    }
+
+    /// @notice Whether the current creator authorization includes this project.
+    function isCreatorProjectApproved(address creator, bytes32 projectHash) public view returns (bool) {
+        uint256 approval = _projectApprovalEpoch[creator][projectHash];
+        return hasRole(CREATOR_ROLE, creator) && approval != 0 && approval == _creatorEpoch[creator] + 1;
+    }
+
+    function supportsInterface(bytes4 interfaceId)
+        public
+        view
+        override(AccessControl, ERC1155Holder)
+        returns (bool)
+    {
+        return super.supportsInterface(interfaceId);
+    }
+
+    // -------------------------------------------------------------------------
+    // Internal
+    // -------------------------------------------------------------------------
+
     function _registerAndMintProduct(
         uint256 amount,
         uint256 maxSupply_,
@@ -266,18 +387,11 @@ contract DecentNFT_v0_4 is DecentNFT_v0_3, Pausable, ReentrancyGuardTransient {
             revert InvalidCreatorSupply(maxSupply_, limit);
         }
 
-        // Delegatecall preserves msg.sender, so v0.2's registerToken records the
-        // creator in storage and in TokenRegistered. The admin check is bypassed
-        // only for this exact selector, caller and (external-call-free) window.
-        REGISTERING_CREATOR_SLOT.asAddress().tstore(creator);
-        bytes memory registration = Address.functionDelegateCall(
-            address(this),
-            abi.encodeCall(this.registerToken, (
-                maxSupply_, tokenURI_, TokenKind.Product, royaltyReceiver, royaltyFeeBps
-            ))
+        // registerToken sets a per-token royalty only for a nonzero receiver, which
+        // _checkCreatorRoyalty guarantees (receiver == creator), including for 0 bps.
+        tokenId = collection.registerToken(
+            maxSupply_, tokenURI_, IDecentNFTv02.TokenKind.Product, royaltyReceiver, royaltyFeeBps
         );
-        REGISTERING_CREATOR_SLOT.asAddress().tstore(address(0));
-        tokenId = abi.decode(registration, (uint256));
         _productCreator[tokenId] = creator;
         productProject[tokenId] = projectHash;
         emit CreatorProductRegistered(tokenId, creator, royaltyReceiver, royaltyFeeBps, maxSupply_);
@@ -286,99 +400,10 @@ contract DecentNFT_v0_4 is DecentNFT_v0_3, Pausable, ReentrancyGuardTransient {
         _creatorMint(creator, tokenId, amount, giftRecipient);
     }
 
-    /// @notice Mint more editions of the caller's own product, to the caller.
-    function mintCreatorProduct(uint256 tokenId, uint256 amount)
-        external
-        whenNotPaused
-        nonReentrant
-        onlyRole(CREATOR_ROLE)
-    {
-        address creator = _msgSender();
+    function _requireOwnProduct(uint256 tokenId) private view returns (address creator) {
+        creator = _msgSender();
         if (_productCreator[tokenId] != creator) revert NotProductCreator(tokenId, creator);
-        _checkCreatorProject(creator, productProject[tokenId]);
-        _creatorMint(creator, tokenId, amount, address(0));
     }
-
-    /// @notice Mint more of the caller's own product with an explicit edition gift.
-    function mintCreatorProductWithGift(uint256 tokenId, uint256 amount, address expectedRecipient)
-        external
-        whenNotPaused
-        nonReentrant
-        onlyRole(CREATOR_ROLE)
-    {
-        address creator = _msgSender();
-        if (_productCreator[tokenId] != creator) revert NotProductCreator(tokenId, creator);
-        _checkCreatorProject(creator, productProject[tokenId]);
-        _checkGiftRecipient(expectedRecipient);
-        _creatorMint(creator, tokenId, amount, expectedRecipient);
-    }
-
-    /// @notice Change the caller's own product royalty rate, within the cap.
-    function setCreatorProductRoyalty(uint256 tokenId, address receiver, uint96 feeBps)
-        external
-        nonReentrant
-    {
-        address creator = _msgSender();
-        if (_productCreator[tokenId] != creator) revert NotProductCreator(tokenId, creator);
-        _checkCreatorRoyalty(receiver, feeBps);
-        REGISTERING_CREATOR_SLOT.asAddress().tstore(creator);
-        _setTokenRoyalty(tokenId, receiver, feeBps);
-        REGISTERING_CREATOR_SLOT.asAddress().tstore(address(0));
-    }
-
-    // -------------------------------------------------------------------------
-    // Admin recovery of stray assets (never this collection's tokens)
-    // -------------------------------------------------------------------------
-
-    function recoverERC20(address token, address to, uint256 amount)
-        external
-        nonReentrant
-        onlyRole(DEFAULT_ADMIN_ROLE)
-    {
-        _checkRecovery(token, to);
-        IERC20(token).safeTransfer(to, amount);
-        emit Recovered(token, to, amount);
-    }
-
-    function recoverERC721(address token, uint256 tokenId, address to)
-        external
-        nonReentrant
-        onlyRole(DEFAULT_ADMIN_ROLE)
-    {
-        _checkRecovery(token, to);
-        IERC721(token).transferFrom(address(this), to, tokenId);
-        emit Recovered(token, to, tokenId);
-    }
-
-    /// @notice Recover ETH force-sent to the contract (it has no payable entry points).
-    function recoverETH(address payable to, uint256 amount)
-        external
-        nonReentrant
-        onlyRole(DEFAULT_ADMIN_ROLE)
-    {
-        if (to == address(0)) revert ZeroAddress();
-        Address.sendValue(to, amount);
-        emit Recovered(address(0), to, amount);
-    }
-
-    // -------------------------------------------------------------------------
-    // Views
-    // -------------------------------------------------------------------------
-
-    /// @notice Creator for creator-lane products; zero for admin-registered tokens.
-    function productCreator(uint256 tokenId) external view returns (address) {
-        return _productCreator[tokenId];
-    }
-
-    /// @notice Whether the current creator authorization includes this project.
-    function isCreatorProjectApproved(address creator, bytes32 projectHash) public view returns (bool) {
-        uint256 approval = _projectApprovalEpoch[creator][projectHash];
-        return hasRole(CREATOR_ROLE, creator) && approval != 0 && approval == _creatorEpoch[creator] + 1;
-    }
-
-    // -------------------------------------------------------------------------
-    // Internal
-    // -------------------------------------------------------------------------
 
     function _canopyProjectHash(address creator, string calldata projectId) private pure returns (bytes32) {
         bytes memory value = bytes(projectId);
@@ -400,16 +425,16 @@ contract DecentNFT_v0_4 is DecentNFT_v0_3, Pausable, ReentrancyGuardTransient {
     }
 
     function _creatorMint(address creator, uint256 tokenId, uint256 amount, address giftRecipient) private {
+        if (amount == 0) revert ZeroAmount();
         uint256 gifted = giftRecipient == address(0) ? 0 : amount / 10;
-        _mintCreatorEdition(creator, creator, tokenId, amount - gifted);
-        if (gifted > 0) _mintCreatorEdition(creator, giftRecipient, tokenId, gifted);
+        _mintEdition(creator, creator, tokenId, amount - gifted);
+        if (gifted > 0) _mintEdition(creator, giftRecipient, tokenId, gifted);
         if (giftRecipient != address(0)) emit CreatorEditionsGifted(tokenId, creator, giftRecipient, gifted);
     }
 
-    function _mintCreatorEdition(address creator, address to, uint256 tokenId, uint256 amount) private {
-        MINTING_CREATOR_SLOT.asAddress().tstore(creator);
-        _mintChecked(to, tokenId, amount);
-        MINTING_CREATOR_SLOT.asAddress().tstore(address(0));
+    function _mintEdition(address creator, address to, uint256 tokenId, uint256 amount) private {
+        collection.mintProduct(to, tokenId, amount);
+        emit CreatorEditionMinted(tokenId, creator, to, amount);
     }
 
     function _checkGiftRecipient(address expected) private view {
@@ -423,9 +448,8 @@ contract DecentNFT_v0_4 is DecentNFT_v0_3, Pausable, ReentrancyGuardTransient {
         }
     }
 
-    function _checkRecovery(address token, address to) private view {
+    function _checkRecovery(address token, address to) private pure {
         if (to == address(0) || token == address(0)) revert ZeroAddress();
-        if (token == address(this)) revert CannotRecoverCollectionTokens();
     }
 
     function _setCreatorRoyaltyCap(uint96 capBps) private {
@@ -450,53 +474,5 @@ contract DecentNFT_v0_4 is DecentNFT_v0_3, Pausable, ReentrancyGuardTransient {
             _creatorEpoch[account] += 1;
         }
         return revoked;
-    }
-
-    /// @dev Admin-gated v0.2 functions are not virtual, so creator locks live in hooks.
-    function _checkRole(bytes32 role, address account) internal view override {
-        if (role == DEFAULT_ADMIN_ROLE) {
-            if (
-                msg.sig == this.registerToken.selector &&
-                account != address(0) &&
-                account == REGISTERING_CREATOR_SLOT.asAddress().tload()
-            ) return;
-            super._checkRole(role, account);
-            // Inside multicall the delegatecalled frame sees the inner calldata.
-            if (msg.sig == this.setTokenURI.selector && msg.data.length >= 36) {
-                uint256 tokenId = uint256(bytes32(msg.data[4:36]));
-                if (_productCreator[tokenId] != address(0)) revert CreatorProductLocked(tokenId);
-            }
-            return;
-        }
-        super._checkRole(role, account);
-    }
-
-    function _setTokenRoyalty(uint256 tokenId, address receiver, uint96 feeNumerator)
-        internal
-        override
-    {
-        address creator = _productCreator[tokenId];
-        if (creator != address(0) && creator != REGISTERING_CREATOR_SLOT.asAddress().tload()) {
-            revert CreatorProductLocked(tokenId);
-        }
-        super._setTokenRoyalty(tokenId, receiver, feeNumerator);
-    }
-
-    function _update(address from, address to, uint256[] memory ids, uint256[] memory values)
-        internal
-        override
-    {
-        if (from == address(0)) {
-            _requireNotPaused();
-            address minting = MINTING_CREATOR_SLOT.asAddress().tload();
-            for (uint256 i = 0; i < ids.length; i++) {
-                address creator = _productCreator[ids[i]];
-                if (creator != address(0) && (creator != minting || _msgSender() != creator)) {
-                    revert CreatorProductLocked(ids[i]);
-                }
-            }
-            if (minting != address(0)) MINTING_CREATOR_SLOT.asAddress().tstore(address(0));
-        }
-        super._update(from, to, ids, values);
     }
 }

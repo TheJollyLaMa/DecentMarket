@@ -23,14 +23,16 @@ describe('First Project full contract-backed campaign rehearsal', function () {
     const routerArtifact = JSON.parse(readFileSync(resolve(process.env.ARTFI_ROOT,
       'artifacts/contracts/ArtFiSettlementRouter.sol/ArtFiSettlementRouter.json'), 'utf8'));
     const router = await new ethers.ContractFactory(routerArtifact.abi, routerArtifact.bytecode, admin).deploy(admin.address);
-    const nft = await (await ethers.getContractFactory('DecentNFT_v0_4')).deploy('', admin.address, 500, 500);
+    const nft = await (await ethers.getContractFactory('DecentNFT_v0_2')).deploy('ipfs://root/', admin.address, 500);
+    const minter = await (await ethers.getContractFactory('CreatorSupporterMinter_v0_1')).deploy(await nft.getAddress(), admin.address, 500);
+    await nft.grantRole(ethers.ZeroHash, await minter.getAddress());
     const listings = await (await ethers.getContractFactory('DecentSupporterListings_v0_1')).deploy(
       admin.address, [usdcAddress], [await nft.getAddress()]);
     await listings.setPlatformFees(1000, 500, fee.address);
-    await listings.setCreatorSource(await nft.getAddress(), true);
+    await listings.setCreatorSource(await nft.getAddress(), await minter.getAddress());
     const projectId = `decent-project:${creator.address.toLowerCase()}:forest`;
-    await nft.authorizeCreator(creator.address, 100);
-    await nft.setCreatorProjectApproval(creator.address, projectId, true);
+    await minter.authorizeCreator(creator.address, 100);
+    await minter.setCreatorProjectApproval(creator.address, projectId, true);
     const fund = ethers.id('decentcanopy-promotionals');
     await router.createFund(fund, 'ipfs://local-first-project-terms');
     await router.setAssetApproved(usdcAddress, true);
@@ -50,6 +52,7 @@ describe('First Project full contract-backed campaign rehearsal', function () {
       { sha: 'a'.repeat(40) } : { version: 1, creators: [entry] }) });
     let checkpoint;
     const readFirstProject = createFirstProjectVerifier({ provider: ethers.provider, collectionAddress: await nft.getAddress(),
+      minterAddress: await minter.getAddress(),
       listingsAddress: await listings.getAddress(), fetchImpl });
     const service = createPromotions({ provider: ethers.provider, routerAddress: await router.getAddress(),
       ownerWallet: admin.address, readFirstProject, now: () => clock,
@@ -73,7 +76,7 @@ describe('First Project full contract-backed campaign rehearsal', function () {
     const campaignId = state.campaigns[0].id;
     await command({ action: 'status', campaignId, status: 'published' });
     await command({ action: 'join', campaignId, acceptTerms: true, termsVersion: 1 }, creator);
-    const mint = await nft.connect(creator).registerAndMintProduct(10, 100, `ipfs://baf${'b'.repeat(40)}`, creator.address, 500, ethers.id(projectId));
+    const mint = await minter.connect(creator).registerAndMintProduct(10, 100, `ipfs://baf${'b'.repeat(40)}`, creator.address, 500, ethers.id(projectId));
     await nft.connect(creator).setApprovalForAll(await listings.getAddress(), true);
     await listings.connect(creator).list(await nft.getAddress(), 0, 10, usdcAddress, 10000000n);
     await network.provider.send('evm_mine');

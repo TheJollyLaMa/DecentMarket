@@ -398,22 +398,25 @@ publication loader from Canopy's uncommitted `feat/first-project-incentive` bran
 Licenses/NOTICE files identify these sources. The backend qualification and settlement
 rehearsal reuses Busking's campaign engine and ArtFi's actual settlement router.
 
-`community-supporter.json` intentionally contains null deployment addresses.
-Activation requires separately approved collection/listings deployment, fee/gift/
-asset configuration, worker capabilities/CORS and matching frontend addresses.
+`community-supporter.json` pins the existing Base v0.2 collection and leaves the
+creator sidecar and listings address unset. Activation requires deploying and
+verifying both new contracts, granting the sidecar `DEFAULT_ADMIN_ROLE` on v0.2,
+configuring the listings provenance source and fees, and matching the worker and
+frontend addresses.
 The First Project reward allocation is funded/published separately; listing is
 not a reward approval. No legacy addresses are accepted as a substitute.
 
 Local receiving checks:
 
 ```sh
-LOCAL_BASE_REHEARSAL=1 npx hardhat test test/CreatorSupporter.test.js test/DecentNFT_v04.test.js test/DecentSupporterListings_v01.test.js
+LOCAL_BASE_REHEARSAL=1 npx hardhat test test/DecentNFT_v02.test.js test/DecentNFT_v02_CreatorSupporterMinter.test.js test/DecentSupporterListings_v01.test.js test/CreatorSupporter.test.js
 LOCAL_BASE_REHEARSAL=1 BUSKING_CAMPAIGNS_ROOT=/path/to/busking ARTFI_ROOT=/path/to/artfi npx hardhat test test/integration/FirstProjectCampaign.cjs
 MARKET_URL=http://127.0.0.1:8792 CANOPY_URL=http://127.0.0.1:8793 node test/community-supporter.browser.mjs
 ```
 
 These use local synthetic Base contracts and browser fixtures; they do not broadcast,
-fund or activate a campaign on Base.
+fund or activate a campaign on Base. Campaign rehearsal uses the two-address
+collection/minter arrangement and the same v0.2 sidecar flow as the Studio.
 
 ### Supporter Studio drafts and previews (#83)
 

@@ -19,7 +19,7 @@ jobs:
       - name: Test NFT and Supporter listing contracts
         shell: bash
         run: |
-          tests=(test/DecentNFT_v02.test.js test/DecentNFT_v03.test.js)
+          tests=(test/DecentNFT_v02.test.js test/DecentNFT_v03.test.js test/DecentNFT_v02_CreatorSupporterMinter.test.js)
           if [[ -f contracts/DecentNFT_v0.4.sol ]]; then
             test -f test/DecentNFT_v04.test.js
             tests+=(test/DecentNFT_v04.test.js)

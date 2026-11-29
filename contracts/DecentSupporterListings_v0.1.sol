@@ -11,6 +11,7 @@ import "@openzeppelin/contracts/utils/Pausable.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "@openzeppelin/contracts/utils/math/Math.sol";
 
+/// @dev Creator provenance source, e.g. CreatorSupporterMinter_v0_1 for DecentNFT v0.2.
 interface ICreatorProducts {
     function productCreator(uint256 tokenId) external view returns (address);
 }
@@ -32,6 +33,11 @@ interface ICreatorProducts {
  *     listing or owed balance accounts for. It can never take seller stock or owed credits.
  *
  * Sellers can always delist and every creditor can always withdraw, including while paused.
+ *
+ * Creator provenance: for a curated collection the owner may set a `creatorSource` contract
+ * implementing `productCreator(tokenId)`. For the shared Base DecentNFT v0.2 Supporter
+ * collection this is the CreatorSupporterMinter sidecar that registered the creator's token;
+ * otherwise a steward-recorded `verifiedCreator` applies.
  */
 contract DecentSupporterListings_v0_1 is Ownable, ERC1155Holder, Pausable, ReentrancyGuard {
     using SafeERC20 for IERC20;
@@ -75,7 +81,8 @@ contract DecentSupporterListings_v0_1 is Ownable, ERC1155Holder, Pausable, Reent
 
     mapping(address => bool) public allowedCollection;
     mapping(address => bool) public allowedPayToken;
-    mapping(address => bool) public useProductCreator;
+    /// @notice Contract answering `productCreator(tokenId)` for a collection; zero = steward records only.
+    mapping(address => address) public creatorSource;
     mapping(address => mapping(uint256 => address)) public verifiedCreator;
 
     uint16 public creatorSaleFeeBps;
@@ -127,7 +134,7 @@ contract DecentSupporterListings_v0_1 is Ownable, ERC1155Holder, Pausable, Reent
     event CollectionAllowed(address indexed collection, bool allowed);
     event PayTokenAllowed(address indexed token, bool allowed);
     event PlatformFeesUpdated(uint16 creatorSaleFeeBps, uint16 resaleFeeBps, address indexed feeRecipient);
-    event CreatorSourceUpdated(address indexed collection, bool useProductCreator);
+    event CreatorSourceUpdated(address indexed collection, address indexed source);
     event VerifiedCreatorUpdated(address indexed collection, uint256 indexed tokenId, address indexed creator);
     event EmergencyReturnFailed(uint256 indexed listingId, address indexed seller);
     event StrayERC1155Recovered(address indexed collection, uint256 indexed tokenId, address indexed to, uint256 amount);
@@ -350,11 +357,20 @@ contract DecentSupporterListings_v0_1 is Ownable, ERC1155Holder, Pausable, Reent
         emit PlatformFeesUpdated(creatorFee, resaleFee, recipient);
     }
 
-    /// @notice Use creator-lane product provenance for this curated collection.
-    function setCreatorSource(address collection, bool useOnchainCreator) external onlyOwner {
+    /**
+     * @notice Use on-chain creator-lane provenance for this curated collection. `source` is the
+     *         contract answering `productCreator(tokenId)` (the CreatorSupporterMinter sidecar
+     *         for DecentNFT v0.2, or the collection itself); zero disables it.
+     */
+    function setCreatorSource(address collection, address source) external onlyOwner {
         if (collection == address(0)) revert ZeroAddress();
-        useProductCreator[collection] = useOnchainCreator;
-        emit CreatorSourceUpdated(collection, useOnchainCreator);
+        creatorSource[collection] = source;
+        emit CreatorSourceUpdated(collection, source);
+    }
+
+    /// @notice Whether a creator source is configured for `collection` (compatibility view).
+    function useProductCreator(address collection) external view returns (bool) {
+        return creatorSource[collection] != address(0);
     }
 
     /// @notice Record a steward-verified creator for a legacy or Agency-registered token.
@@ -506,8 +522,9 @@ contract DecentSupporterListings_v0_1 is Ownable, ERC1155Holder, Pausable, Reent
     }
 
     function _creatorFor(address collection, uint256 tokenId) private view returns (address creator) {
-        if (useProductCreator[collection]) {
-            try ICreatorProducts(collection).productCreator(tokenId) returns (address onchainCreator) {
+        address source = creatorSource[collection];
+        if (source != address(0)) {
+            try ICreatorProducts(source).productCreator(tokenId) returns (address onchainCreator) {
                 creator = onchainCreator;
             } catch {
                 revert CreatorUnavailable(collection, tokenId);

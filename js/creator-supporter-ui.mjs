@@ -1,6 +1,6 @@
 import './market-head.mjs';
 import { ethers } from './supporter-mint.mjs';
-import { CreatorSupporter, creatorJournalKey, creatorProjectId, CREATOR_NFT_ABI, validateCreatorManifest, checkCreatorContracts } from './creator-supporter.mjs';
+import { CreatorSupporter, creatorJournalKey, creatorProjectId, CREATOR_MINTER_ABI, validateCreatorManifest, checkCreatorContracts } from './creator-supporter.mjs';
 import { previewMetadata, validateFields } from './supporter-draft.mjs';
 import { uploadMetadataToIPFS } from './ipfs.js';
 import { loadPublishedCreator } from '../vendor/decent-canopy/community/published-creator.mjs';
@@ -47,7 +47,7 @@ export async function mountCreatorSupporter(root, studioRoot) {
       const sale = new URL('project-supporters.html', location.href);
       sale.search = new URLSearchParams({ creator: client.manifest.creator, projectKey: client.manifest.projectKey, listingId: s.listingId }).toString();
       $('sale').href = sale.href;
-      $('evidence').textContent = `Mint ${s.completed.mint.hash}; listing ID ${s.listingId}; collection ${client.manifest.collection}. Return to Canopy for independent verification and steward review.`;
+      $('evidence').textContent = `Mint ${s.completed.mint.hash}; listing ID ${s.listingId}; collection ${client.manifest.collection}; minter ${client.manifest.minter}. Return to Canopy for independent verification and steward review.`;
     }
   }
   async function action(fn) {
@@ -89,7 +89,7 @@ export async function mountCreatorSupporter(root, studioRoot) {
   $('prepare').addEventListener('click', () => action(async () => {
     const w = await wallet();
     if (!creator || w.address.toLowerCase() !== creator.creator) throw new Error('Use your own published project for this draft');
-    if (!config?.collectionAddress || !config.listingsAddress) throw new Error('Creator collection v0.4 and seller listings are not deployed/configured yet; the legacy Agency contracts are not substitutes');
+    if (!config?.collectionAddress || !config.minterAddress || !config.listingsAddress) throw new Error('The Base v0.2 collection, creator minter sidecar and seller listings must all be configured before creator minting');
     const current = studioRoot.draftStudio.current();
     const validation = validateFields(current?.fields);
     if (!current || current.project.id !== creator.projectId || validation.missing.length || Object.keys(validation.errors).length) throw new Error('Complete this published project’s draft details before uploading or minting');
@@ -100,11 +100,11 @@ export async function mountCreatorSupporter(root, studioRoot) {
     if (saved) throw new Error('A series already has a journal for this project. Resume it or explicitly archive a completed series before preparing another.');
     const give = root.querySelector('[name="creator-gift"]:checked')?.value;
     if (!['give', 'skip'].includes(give)) throw new Error('Choose Give or Skip for this mint; both choices are welcome');
-    const nft = new ethers.Contract(config.collectionAddress, CREATOR_NFT_ABI, w.provider);
-    const giftRecipient = give === 'give' ? await nft.editionGiftRecipient() : ethers.ZeroAddress;
-    const manifest = { format: 'decentmarket-creator-supporter', version: 1, chainId: 8453,
+    const minter = new ethers.Contract(config.minterAddress, CREATOR_MINTER_ABI, w.provider);
+    const giftRecipient = give === 'give' ? await minter.editionGiftRecipient() : ethers.ZeroAddress;
+    const manifest = { format: 'decentmarket-creator-supporter', version: 2, chainId: 8453,
       creator: w.address.toLowerCase(), projectKey: creator.key, projectId: creator.projectId,
-      collection: config.collectionAddress, listings: config.listingsAddress,
+      collection: config.collectionAddress, minter: config.minterAddress, listings: config.listingsAddress,
       metadataURI: `ipfs://baf${'a'.repeat(40)}`,
       amount: String($('amount').value), maxSupply: current.fields.editionSize, listQuantity: String($('quantity').value),
       unitPrice: ethers.parseUnits(current.fields.priceUSDC, 6).toString(), royaltyBps: Number(current.fields.royaltyBps),

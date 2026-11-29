@@ -15,9 +15,9 @@ export const purchaseJournalKey = (config, buyer, listingId) =>
 export class SupporterPurchase {
   constructor({ config, creator, projectKey, listingId, quantity }, { provider, storage, getWallet, confirm }) {
     requireValue(uint(listingId) && uint(quantity) && BigInt(quantity) > 0n, 'Choose a nonnegative listing ID and positive edition quantity');
-    requireValue(config?.chainId === 8453 && [config.collectionAddress, config.listingsAddress, creator].every(address =>
+    requireValue(config?.chainId === 8453 && [config.collectionAddress, config.minterAddress, config.listingsAddress, creator].every(address =>
       ethers.isAddress(address) && !same(address, ethers.ZeroAddress)) && /^[a-zA-Z0-9_-]{1,50}$/.test(projectKey || ''),
-    'Verified Base creator/listings deployment and published project required');
+    'Verified Base collection, creator minter, listings deployment and published project required');
     this.config = config; this.creator = creator; this.projectKey = projectKey;
     this.listingId = listingId; this.quantity = quantity;
     this.provider = provider; this.storage = storage; this.getWallet = getWallet; this.confirm = confirm;
@@ -33,9 +33,10 @@ export class SupporterPurchase {
     const key = purchaseJournalKey(this.config, w.address, this.listingId), raw = this.storage.getItem(key);
     const session = raw ? JSON.parse(raw) : null;
     if (session) {
-      requireValue(session.format === 'decentmarket-supporter-purchase' && session.version === 1 &&
+      requireValue(session.format === 'decentmarket-supporter-purchase' && session.version === 2 &&
         session.chainId === 8453 && same(session.buyer, w.address) && same(session.creator, this.creator) &&
-        same(session.collection, this.config.collectionAddress) && same(session.listings, this.config.listingsAddress) &&
+        same(session.collection, this.config.collectionAddress) && same(session.minter, this.config.minterAddress) &&
+        same(session.listings, this.config.listingsAddress) &&
         session.projectKey === this.projectKey && session.listingId === this.listingId &&
         uint(session.quantity) && BigInt(session.quantity) > 0n && uint(session.total) && BigInt(session.total) > 0n && ethers.isAddress(session.payToken),
       'Purchase journal does not match this wallet, project and deployment; do not overwrite it');
@@ -71,9 +72,9 @@ export class SupporterPurchase {
     requireValue(row && BigInt(this.quantity) <= BigInt(row.quantity), 'This project listing is inactive or has insufficient editions');
     const listings = new ethers.Contract(this.config.listingsAddress, SELLER_LISTINGS_ABI, this.provider);
     const quote = await listings.quote(this.listingId, this.quantity);
-    const session = previous || { format: 'decentmarket-supporter-purchase', version: 1, chainId: 8453,
+    const session = previous || { format: 'decentmarket-supporter-purchase', version: 2, chainId: 8453,
       buyer: w.address, creator: this.creator, projectKey: this.projectKey, collection: this.config.collectionAddress,
-      listings: this.config.listingsAddress, listingId: this.listingId, quantity: this.quantity,
+      minter: this.config.minterAddress, listings: this.config.listingsAddress, listingId: this.listingId, quantity: this.quantity,
       payToken: row.payToken, total: quote.total.toString(), pending: null };
     requireValue(same(row.payToken, session.payToken) && quote.total <= BigInt(session.total), 'Price or asset changed; review a new quote, never silently increase payment');
     const display = { ...row, quantity: this.quantity, total: ethers.formatUnits(session.total, row.decimals),

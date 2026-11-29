@@ -254,7 +254,7 @@ describe("DecentSupporterListings_v0_1", function () {
       await collection.mint(alice.address, 1);
       await collection.connect(alice).setApprovalForAll(L, true);
       await listings.setCollectionAllowed(C, true);
-      await listings.setCreatorSource(C, true);
+      await listings.setCreatorSource(C, C);
       await listings.setPlatformFees(1000, 500, feeTo.address);
       const id = await listETH(alice, 1, 9999n, C, 0);
       await expect(listings.connect(buyer).purchaseWithETH(id, 1, { value: 9999n }))
@@ -269,7 +269,7 @@ describe("DecentSupporterListings_v0_1", function () {
       await community.mint(alice.address, 2);
       await community.connect(alice).setApprovalForAll(L, true);
       await listings.setCollectionAllowed(C, true);
-      await listings.setCreatorSource(C, true);
+      await listings.setCreatorSource(C, C);
       await listings.setPlatformFees(1000, 500, feeTo.address);
       const id = await listETH(alice, 2, 10_000n, C, 0);
       await community.connect(creator).setRoyalty(600);
@@ -287,7 +287,7 @@ describe("DecentSupporterListings_v0_1", function () {
       await community.connect(alice).setApprovalForAll(L, true);
       await community.connect(creator).setApprovalForAll(L, true);
       await listings.setCollectionAllowed(C, true);
-      await listings.setCreatorSource(C, true);
+      await listings.setCreatorSource(C, C);
       await listings.setPlatformFees(1000, 500, feeTo.address);
       const gift = await listETH(alice, 1, 10_000n, C, 0);
       await listings.connect(buyer).purchaseWithETH(gift, 1, { value: 10_000n });
