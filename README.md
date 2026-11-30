@@ -420,6 +420,9 @@ MARKET_URL=http://127.0.0.1:8792 CANOPY_URL=http://127.0.0.1:8793 node test/comm
 These use local synthetic Base contracts and browser fixtures; they do not broadcast,
 fund or activate a campaign on Base. Campaign rehearsal uses the two-address
 collection/minter arrangement and the same v0.2 sidecar flow as the Studio.
+For a keyless Studio rehearsal against a pinned copy of the deployed collection
+and Base USDC, run `npm run rehearse:creator-supporter:fork` (see the
+[fork checks and limits](docs/CREATOR-PERMISSIONS.md#local-validation)).
 
 ### Supporter Studio drafts and previews (#83)
 

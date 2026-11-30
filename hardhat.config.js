@@ -1,7 +1,8 @@
-require("dotenv").config();
+const supporterFork = process.env.SUPPORTER_FORK_REHEARSAL === "1";
+if (!supporterFork) require("dotenv").config();
 require("@nomicfoundation/hardhat-toolbox");
 
-const DEPLOYER_PRIVATE_KEY = process.env.PRIVATE_KEY || process.env.MINT_OWNER_PRIVATE_KEY;
+const DEPLOYER_PRIVATE_KEY = !supporterFork && (process.env.PRIVATE_KEY || process.env.MINT_OWNER_PRIVATE_KEY);
 
 /** @type import('hardhat/config').HardhatUserConfig */
 module.exports = {
@@ -47,7 +48,8 @@ module.exports = {
   },
   networks: {
     hardhat: process.env.BASE_FORK_RPC
-      ? { chainId: 8453, hardfork: "cancun", forking: { url: process.env.BASE_FORK_RPC },
+      ? { chainId: 8453, hardfork: "cancun", forking: { url: process.env.BASE_FORK_RPC,
+            ...(supporterFork ? { blockNumber: 64423918 } : {}) },
           chains: { 8453: { hardforkHistory: { cancun: 0 } } } }
       : process.env.LOCAL_BASE_REHEARSAL === "1" ? { chainId: 8453 } : {},
     localhost: {

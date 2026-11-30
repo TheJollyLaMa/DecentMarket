@@ -100,6 +100,17 @@ LOCAL_BASE_REHEARSAL=1 npx hardhat test test/DecentNFT_v02.test.js test/DecentNF
 LOCAL_BASE_REHEARSAL=1 BUSKING_CAMPAIGNS_ROOT=/path/to/busking ARTFI_ROOT=/path/to/artfi npx hardhat test test/integration/FirstProjectCampaign.cjs
 ```
 
-These are synthetic local-chain tests. They do not grant roles, deploy contracts
-or send transactions on Base. The Base-fork rehearsal and live deployment remain
-separate gates.
+These are synthetic local-chain tests. For the same Studio mint, list, purchase
+and receipt-recovery checks against the deployed v0.2 collection and native
+USDC bytecode, run `npm run rehearse:creator-supporter:fork`. This uses a
+disposable in-process Hardhat fork pinned to Base block **64423918** and checks
+its hash. It needs a Base RPC with state at that block (`BASE_FORK_RPC`, default
+`https://mainnet.base.org`), not a wallet key. Fork mode does not load `.env`.
+
+The collection admin is simulated only on the fork. The fixture deploys local
+copies of the sidecar and listings, grants the **sidecar**, not the creator, the
+collection role, and seeds a simulated buyer with fork USDC. The Studio verifies
+mint/list/buy receipts, the creator withdraws primary-sale proceeds, and
+revoking the sidecar grant leaves the buyer's editions in their wallet.
+Fixture addresses, fees, prices and receipts are not production terms or
+deployment evidence. No live role, balance or listing changes.

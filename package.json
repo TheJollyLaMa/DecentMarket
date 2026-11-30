@@ -17,6 +17,7 @@
     "rehearse:dbusk:fork": "BASE_FORK_RPC=${BASE_FORK_RPC:-https://base-rpc.publicnode.com} hardhat run scripts/rehearse_dbusk_fork.js",
     "rehearse:devert:fork": "BASE_FORK_RPC=${BASE_FORK_RPC:-https://base-rpc.publicnode.com} hardhat test test/DeVert_v01.test.js --grep \"rehearses campaign purchase\"",
     "rehearse:listings:fork": "BASE_FORK_RPC=${BASE_FORK_RPC:-https://base-rpc.publicnode.com} hardhat run scripts/rehearse_supporter_listings_fork.js",
+    "rehearse:creator-supporter:fork": "SUPPORTER_FORK_REHEARSAL=1 BASE_FORK_RPC=${BASE_FORK_RPC:-https://mainnet.base.org} hardhat test --network hardhat test/CreatorSupporter.test.js",
     "deploy:dbusk:base": "hardhat run scripts/deploy_dbusk_base.js --network base",
     "deploy:devert:base": "hardhat run scripts/deploy_devert_base.js --network base",
     "configure:djuke:base": "hardhat run scripts/configure_djuke_songs.js --network base"
