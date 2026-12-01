@@ -1,8 +1,8 @@
 {
   "chainId": 8453,
   "collectionAddress": "0xe63EC9f8228720bAAC2fD528C0A6d06B3Dc5439B",
-  "minterAddress": null,
-  "listingsAddress": null,
+  "minterAddress": "0x3E62Ef3E204799fFD658B37b32Ff8A359c0AF4aD",
+  "listingsAddress": "0x77a4D39E1926dB9870De6172aB8079c2CfA68946",
   "campaignServiceUrl": "https://decentbusking.onrender.com",
-  "warning": "The collection is the existing Base DecentNFT v0.2. Creator minting and sales stay disabled until a separately reviewed sidecar and seller-listings contract are deployed and configured. Do not substitute the legacy Agency escrow."
+  "warning": "The collection is the existing Base DecentNFT v0.2. The creator minter sidecar and seller listings are the verified Base deployments recorded in deployments/creator-supporter-base.json; keep all three addresses matched with Canopy and the Busking worker. Do not substitute the legacy Agency escrow."
 }

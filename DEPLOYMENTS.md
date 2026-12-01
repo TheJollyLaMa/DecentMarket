@@ -239,7 +239,7 @@ off-chain CREATE2 prediction matches. The DecentBusking worker reads it via
 `SONG_SPLIT_WALLET_FACTORY` / `SONG_SPLIT_WALLET_IMPLEMENTATION`; the site via
 `songSplitWalletFactory` / `songSplitWalletImplementation`.
 
-### Creator Supporter sidecar and listings v0.1 (deployed; v0.2 grant pending)
+### Creator Supporter sidecar and listings v0.1 (live)
 
 Deployed December 1, 2026 by the Canopy steward
 `0x807061DF657A7697c04045dA7d16D941861cAABc` with
@@ -260,9 +260,14 @@ BaseScan and are exact matches on Sourcify
 [listings](https://repo.sourcify.dev/8453/0x77a4D39E1926dB9870De6172aB8079c2CfA68946)):
 Solidity 0.8.26, optimizer 200 runs, Cancun EVM, MIT.
 
-Creator minting stays unavailable until the steward separately grants the sidecar
-v0.2 `DEFAULT_ADMIN_ROLE` and `SUPPORTER_ROLLOUT=check` reports `ready: true`.
-App addresses remain unset until then. Prototype recovery: the sidecar has
+Grant: the steward gave the sidecar v0.2 `DEFAULT_ADMIN_ROLE` in
+[`0x709e…4c5d`](https://basescan.org/tx/0x709e2f39ece18f789a33aa1612fc6707cfbbde2f43ee02dc842eb53140844c5d)
+(block 64582265). `SUPPORTER_ROLLOUT=check` now reports `ready: true`. Market
+`community-supporter.json` and Canopy `community-rewards.json#firstProject` carry these
+addresses. The Busking worker `SUPPORTER_*` variables are set when its campaign
+release deploys. `npm run accept:creator-supporter:live-fork` replays authorization,
+mint, gift, listing, purchase and First Project qualification against these contracts
+on a fork of the latest block. Prototype recovery: the sidecar has
 `recoverERC20/721/1155/ETH`; listings has `emergencyReturn` and stray-asset recovery.
 
 ### Retired Optimism Escrow Tokens (legacy history)

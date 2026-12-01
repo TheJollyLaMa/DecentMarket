@@ -66,10 +66,10 @@ sidecar creator/project events plus v0.2 Product registration and ERC-1155
 transfers. The campaign verifier performs the same cross-contract checks before
 accepting a First Project claim.
 
-`community-supporter.json` pins the known v0.2 collection address. Sidecar and
-listings addresses remain unset until deployment and separate review. This
-preserves an explicit unavailable state; do not fill placeholders or enable the
-creator controls before deployment.
+`community-supporter.json` pins the v0.2 collection and the live sidecar and
+listings addresses recorded in `deployments/creator-supporter-base.json`. The app
+still rereads `minter.collection()` and `listings.creatorSource(collection)` and stays
+unavailable on any mismatch or missing address. Never fill unreviewed placeholders.
 
 ## Deployment and activation runbook (not authorized by this document)
 
@@ -108,7 +108,7 @@ SUPPORTER_ROLLOUT=grant     npm run rollout:creator-supporter:base   # add CONFI
 
    Steps 1–3 are done on Base: sidecar `0x3E62Ef3E204799fFD658B37b32Ff8A359c0AF4aD`,
    listings `0x77a4D39E1926dB9870De6172aB8079c2CfA68946`, both verified (see
-   [DEPLOYMENTS.md](../DEPLOYMENTS.md#creator-supporter-sidecar-and-listings-v01-deployed-v02-grant-pending)).
+   [DEPLOYMENTS.md](../DEPLOYMENTS.md#creator-supporter-sidecar-and-listings-v01-live)).
    Build the standard-JSON input from the build-info named in the artifact's
    `.dbg.json`; older build-info files can hold stale bytecode. Paste
    `encodedConstructorArgs` from the record, because BaseScan's guess can be wrong.
@@ -121,6 +121,15 @@ SUPPORTER_ROLLOUT=grant     npm run rollout:creator-supporter:base   # add CONFI
    worker update.
 6. Re-run the mint/list/purchase and First Project campaign checks against the
    live addresses before announcing creator minting.
+
+   Steps 4–5 are done: grant
+   [`0x709e…4c5d`](https://basescan.org/tx/0x709e2f39ece18f789a33aa1612fc6707cfbbde2f43ee02dc842eb53140844c5d)
+   (block 64582265); `check` reports `ready: true`; Market and Canopy configs carry
+   the addresses. The Busking worker variables wait for its campaign release. For
+   step 6, `npm run accept:creator-supporter:live-fork` (set
+   `BUSKING_CAMPAIGNS_ROOT` to include the First Project verifier) replays the steward
+   authorization, mint, gift, listing, purchase and qualification on a fork of the
+   latest block without broadcasting.
 
 ## Local validation
 

@@ -28,8 +28,18 @@ try {
     const errors = [], page = await browser.newPage({ viewport: { width, height: 900 } });
     page.on('pageerror', error => errors.push(error.message));
     page.on('dialog', dialog => dialog.accept());
-    await page.route('**/*', route => {
+    await page.route('**/*', async route => {
       const url = new URL(route.request().url());
+      // Pin the unconfigured state: the repository configs now carry the live Base addresses.
+      if (url.origin === new URL(market).origin && url.pathname.endsWith('/community-supporter.json')) {
+        const config = await (await route.fetch()).json();
+        return route.fulfill({ json: { ...config, minterAddress: null, listingsAddress: null } });
+      }
+      if (url.origin === new URL(canopy).origin && url.pathname.endsWith('/community-rewards.json')) {
+        const config = await (await route.fetch()).json();
+        return route.fulfill({ json: { ...config, firstProject: { ...config.firstProject,
+          collectionAddress: null, minterAddress: null, listingsAddress: null } } });
+      }
       if ([new URL(market).origin, new URL(canopy).origin].includes(url.origin)) return route.continue();
       if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('/ethers')) return route.fulfill({ contentType: 'application/javascript', body: bundle });
       if (url.hostname === 'api.github.com' && url.pathname.endsWith('/commits/main')) return route.fulfill({ json: { sha } });
@@ -48,7 +58,7 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     if (shots) await page.screenshot({ path: `${shots}/market-sales-${width}.png`, fullPage: true });
     await page.goto(`${canopy}/?projectKey=forest&listingId=0&mintTxHash=0x${'a'.repeat(64)}`);
-    await page.waitForFunction(() => document.querySelector('[name="campaignMonth"]').value !== '');
+    await page.waitForFunction(() => document.querySelector('#first-project-dialog [name="listingId"]').value === '0');
     await page.locator('.spiral-toolbar [data-first-project-open]').click();
     await page.waitForFunction(() => document.querySelector('#first-project-dialog [data-campaign-status]').textContent.includes('Campaign records loaded'));
     const dialog = page.locator('#first-project-dialog');
@@ -72,28 +82,27 @@ try {
     await page.locator('#payroll-open-button').click();
     const admin = page.locator('#first-project-admin');
     await admin.locator('[data-first-project-draft]').click();
-    assert.ok(await admin.locator('[data-campaign-editor]').isVisible());
+    const editor = admin.locator('[data-campaign-editor]');
+    assert.ok(await editor.isVisible());
+    const day = 86400000, [startsAt, endsAt, claimDeadline] = await Promise.all(['startsAt', 'endsAt', 'claimDeadline']
+      .map(async name => Date.parse(`${await editor.locator(`[name="${name}"]`).inputValue()}Z`)));
+    assert.deepEqual([endsAt - startsAt, claimDeadline - endsAt], [7 * day, 7 * day]);
+    assert.equal(await editor.locator('[data-campaign-budget]').textContent(), '12 awards · $60 USDC');
     await admin.locator('[data-campaign-funding]').click();
     assert.equal(await page.locator('#admin-fund-slug').inputValue(), 'decentcanopy-promotionals');
     assert.equal(await page.locator('#admin-deposit-amount').inputValue(), '60.00');
-    await admin.locator('[name="campaignMonth"]').fill('');
-    await admin.locator('[name="campaignMonth"]').dispatchEvent('change');
-    await page.waitForFunction(() => document.querySelector('#first-project-admin [data-campaign-status]').textContent.includes('Choose a calendar month'));
-    await admin.locator('[name="campaignMonth"]').fill('2028-02');
-    await admin.locator('[name="campaignMonth"]').dispatchEvent('change');
-    assert.equal(await admin.locator('[data-campaign-date]').count(), 29);
     const approval = admin.locator('[data-project-approval]');
     await approval.locator('[name="creatorWallet"]').fill(signer.address);
     await approval.locator('[name="projectKey"]').fill('forest');
     await approval.locator('[name="reviewed"]').check();
-    await approval.locator('button[type="submit"]').click();
-    await page.waitForFunction(() => document.querySelector('#first-project-admin [data-campaign-status]').textContent.includes('Configure the verified creator collection'));
-    assert.ok(await approval.locator('button').isEnabled());
+    // Unconfigured contracts or a worker without matching features keep steward approval unavailable.
+    assert.ok(await approval.locator('button[type="submit"]').isDisabled());
+    assert.ok(await editor.locator('[data-campaign-save]').isEnabled());
     assert.deepEqual(await page.evaluate(() => window.walletWrites), []);
     assert.ok(await admin.evaluate(element => element.scrollWidth <= element.clientWidth + 1));
     assert.deepEqual(errors, []);
     if (shots) await page.screenshot({ path: `${shots}/canopy-admin-${width}.png`, fullPage: true });
     await page.close();
   }
-  console.log('Community Supporter receiving pages: desktop, 375px, 320px passed; unconfigured sales/rewards stay unavailable, drafts/funding prefill do not send, approval is wired without broadcasts.');
+  console.log('Community Supporter receiving pages: desktop, 375px, 320px passed; unconfigured sales/rewards stay unavailable, drafts/funding prefill do not send, steward approval stays disabled without matching contracts.');
 } finally { await browser.close(); }

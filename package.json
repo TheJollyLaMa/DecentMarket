@@ -22,6 +22,7 @@
     "deploy:devert:base": "hardhat run scripts/deploy_devert_base.js --network base",
     "configure:djuke:base": "hardhat run scripts/configure_djuke_songs.js --network base",
     "rehearse:creator-supporter-rollout:fork": "SUPPORTER_FORK_REHEARSAL=1 BASE_FORK_RPC=${BASE_FORK_RPC:-https://mainnet.base.org} hardhat test --network hardhat test/SupporterRollout.test.js",
+    "accept:creator-supporter:live-fork": "SUPPORTER_LIVE_FORK=1 BASE_FORK_RPC=${BASE_FORK_RPC:-https://mainnet.base.org} hardhat test --network hardhat test/SupporterLiveAcceptance.test.js",
     "rollout:creator-supporter:base": "hardhat run scripts/supporter_rollout_base.js --network base"
   },
   "devDependencies": {

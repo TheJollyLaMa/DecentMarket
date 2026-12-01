@@ -125,5 +125,10 @@
       "transactionHash": "0x63ddbb5fd073a4d32a1e09be5c185d652c0c51d40ea897498b5ec131a66e9bff",
       "blockNumber": 64577992
     }
-  ]
+  ],
+  "collectionGrant": {
+    "transactionHash": "0x709e2f39ece18f789a33aa1612fc6707cfbbde2f43ee02dc842eb53140844c5d",
+    "blockNumber": 64582265,
+    "grantedAt": "2026-12-01T06:33:48.749Z"
+  }
 }
