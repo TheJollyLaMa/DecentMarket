@@ -1,0 +1,129 @@
+{
+  "format": "decentmarket-supporter-rollout",
+  "version": 1,
+  "chainId": 8453,
+  "terms": {
+    "chainId": 8453,
+    "collection": "0xe63EC9f8228720bAAC2fD528C0A6d06B3Dc5439B",
+    "steward": "0x807061DF657A7697c04045dA7d16D941861cAABc",
+    "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "agencyRecipient": "0xcAeEd8422fB5682C298B7F0971906d446fFd4e7a",
+    "creatorRoyaltyCapBps": 500,
+    "creatorSaleFeeBps": 1000,
+    "resaleFeeBps": 500
+  },
+  "sidecar": {
+    "contract": "CreatorSupporterMinter_v0_1",
+    "status": "deployed",
+    "address": "0x3E62Ef3E204799fFD658B37b32Ff8A359c0AF4aD",
+    "nonce": 1191,
+    "constructorArgs": [
+      "0xe63EC9f8228720bAAC2fD528C0A6d06B3Dc5439B",
+      "0x807061DF657A7697c04045dA7d16D941861cAABc",
+      500
+    ],
+    "encodedConstructorArgs": "000000000000000000000000e63ec9f8228720baac2fd528c0a6d06b3dc5439b000000000000000000000000807061df657a7697c04045da7d16d941861caabc00000000000000000000000000000000000000000000000000000000000001f4",
+    "compiler": {
+      "version": "0.8.26",
+      "settings": {
+        "optimizer": {
+          "enabled": true,
+          "runs": 200
+        },
+        "evmVersion": "cancun",
+        "outputSelection": {
+          "*": {
+            "*": [
+              "abi",
+              "evm.bytecode",
+              "evm.deployedBytecode",
+              "evm.methodIdentifiers",
+              "metadata"
+            ],
+            "": [
+              "ast"
+            ]
+          }
+        }
+      }
+    },
+    "transactionHash": "0xf79f6dc03f69087f81ad3613e13874e26bea46d58b09071f001ab1665975ae24",
+    "blockNumber": 64577285,
+    "deployedAt": "2026-12-01T06:17:13.650Z"
+  },
+  "listings": {
+    "contract": "DecentSupporterListings_v0_1",
+    "status": "deployed",
+    "address": "0x77a4D39E1926dB9870De6172aB8079c2CfA68946",
+    "nonce": 1192,
+    "constructorArgs": [
+      "0x807061DF657A7697c04045dA7d16D941861cAABc",
+      [
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      ],
+      [
+        "0xe63EC9f8228720bAAC2fD528C0A6d06B3Dc5439B"
+      ]
+    ],
+    "encodedConstructorArgs": "000000000000000000000000807061df657a7697c04045da7d16d941861caabc000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000001000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda029130000000000000000000000000000000000000000000000000000000000000001000000000000000000000000e63ec9f8228720baac2fd528c0a6d06b3dc5439b",
+    "compiler": {
+      "version": "0.8.26",
+      "settings": {
+        "optimizer": {
+          "enabled": true,
+          "runs": 200
+        },
+        "evmVersion": "cancun",
+        "outputSelection": {
+          "*": {
+            "*": [
+              "abi",
+              "evm.bytecode",
+              "evm.deployedBytecode",
+              "evm.methodIdentifiers",
+              "metadata"
+            ],
+            "": [
+              "ast"
+            ]
+          }
+        }
+      }
+    },
+    "transactionHash": "0xc56c7067bc2e93e42d4d4796ef23c95c4b271a045f5b5506748ab9e763d54914",
+    "blockNumber": 64577294,
+    "deployedAt": "2026-12-01T06:17:14.466Z"
+  },
+  "configuration": [
+    {
+      "contract": "listings",
+      "method": "setCreatorSource",
+      "args": [
+        "0xe63EC9f8228720bAAC2fD528C0A6d06B3Dc5439B",
+        "0x3E62Ef3E204799fFD658B37b32Ff8A359c0AF4aD"
+      ],
+      "transactionHash": "0x08f83ad9bdbe452f53bf6061672b977a66facf2f3a0123202d999cb19656e84d",
+      "blockNumber": 64577980
+    },
+    {
+      "contract": "listings",
+      "method": "setPlatformFees",
+      "args": [
+        "1000",
+        "500",
+        "0xcAeEd8422fB5682C298B7F0971906d446fFd4e7a"
+      ],
+      "transactionHash": "0x90f51ee9753eefb8d8327ab32cd4df65c15c6cd5ad97cf491e9e501013e4c823",
+      "blockNumber": 64577988
+    },
+    {
+      "contract": "sidecar",
+      "method": "setEditionGiftRecipient",
+      "args": [
+        "0xcAeEd8422fB5682C298B7F0971906d446fFd4e7a"
+      ],
+      "transactionHash": "0x63ddbb5fd073a4d32a1e09be5c185d652c0c51d40ea897498b5ec131a66e9bff",
+      "blockNumber": 64577992
+    }
+  ]
+}

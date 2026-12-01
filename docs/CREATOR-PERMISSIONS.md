@@ -105,6 +105,13 @@ SUPPORTER_ROLLOUT=grant     npm run rollout:creator-supporter:base   # add CONFI
 2. `configure` sets `creatorSource(v02, sidecar)`, the fees and recipient, and the
    edition-gift recipient. It sends only settings that differ, then rereads them.
 3. Verify both sources on BaseScan and Sourcify.
+
+   Steps 1–3 are done on Base: sidecar `0x3E62Ef3E204799fFD658B37b32Ff8A359c0AF4aD`,
+   listings `0x77a4D39E1926dB9870De6172aB8079c2CfA68946`, both verified (see
+   [DEPLOYMENTS.md](../DEPLOYMENTS.md#creator-supporter-sidecar-and-listings-v01-deployed-v02-grant-pending)).
+   Build the standard-JSON input from the build-info named in the artifact's
+   `.dbg.json`; older build-info files can hold stale bytecode. Paste
+   `encodedConstructorArgs` from the record, because BaseScan's guess can be wrong.
 4. `grant` gives the sidecar v0.2 `DEFAULT_ADMIN_ROLE` only when everything above
    holds, both sources match on Sourcify, and `CONFIRM_GRANT` equals the recorded
    sidecar address. Never grant the role to a frontend or creator wallet.

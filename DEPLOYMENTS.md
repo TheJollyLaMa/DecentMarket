@@ -20,6 +20,8 @@ Single source of truth for all on-chain deployments of DecentMarket smart contra
 | Base Mainnet | DecentBuskingTipRouter | v0.1 | `0xAa0207731e9F836273634F7B08cE87FfAA125183` | `abis/DecentBuskingTipRouter.json` | [BaseScan verified source (exact match)](https://basescan.org/address/0xAa0207731e9F836273634F7B08cE87FfAA125183#code) |
 | Base Mainnet | DecentBuskingTipRouter | v0.2 | `0xf774E24cda0732Fa57B167A57D30204842df30DD` | `abis/DecentBuskingTipRouter_v0.2.json` | [Sourcify exact match](https://repo.sourcify.dev/8453/0xf774E24cda0732Fa57B167A57D30204842df30DD) |
 | Base Mainnet | DecentSongSplitWalletFactory | v0.1 | `0x05D1151d75b4369343f983F5F0233bdcEc5ba84A` | `abis/DecentSongSplitWalletFactory_v0.1.json` | [Sourcify exact match](https://repo.sourcify.dev/8453/0x05D1151d75b4369343f983F5F0233bdcEc5ba84A) |
+| Base Mainnet | CreatorSupporterMinter (v0.2 sidecar) | v0.1 | `0x3E62Ef3E204799fFD658B37b32Ff8A359c0AF4aD` | inline in `js/` clients | [BaseScan verified source](https://basescan.org/address/0x3E62Ef3E204799fFD658B37b32Ff8A359c0AF4aD#code) |
+| Base Mainnet | DecentSupporterListings | v0.1 | `0x77a4D39E1926dB9870De6172aB8079c2CfA68946` | inline in `js/` clients | [BaseScan verified source](https://basescan.org/address/0x77a4D39E1926dB9870De6172aB8079c2CfA68946#code) |
 
 Everything in the Decent ecosystem now runs on Base. Polygon and Optimism rows
 are retired legacy history only; they are not used and receive no new listings.
@@ -236,6 +238,32 @@ confirmed code equals the compiled artifacts, the implementation is locked and t
 off-chain CREATE2 prediction matches. The DecentBusking worker reads it via
 `SONG_SPLIT_WALLET_FACTORY` / `SONG_SPLIT_WALLET_IMPLEMENTATION`; the site via
 `songSplitWalletFactory` / `songSplitWalletImplementation`.
+
+### Creator Supporter sidecar and listings v0.1 (deployed; v0.2 grant pending)
+
+Deployed December 1, 2026 by the Canopy steward
+`0x807061DF657A7697c04045dA7d16D941861cAABc` with
+[`scripts/supporter_rollout_base.js`](scripts/supporter_rollout_base.js); record:
+[deployments/creator-supporter-base.json](deployments/creator-supporter-base.json).
+
+| Contract | Address | Transaction | Block |
+| --- | --- | --- | --- |
+| `CreatorSupporterMinter_v0_1(v02, steward, 500)` | `0x3E62Ef3E204799fFD658B37b32Ff8A359c0AF4aD` | [`0xf79f…ae24`](https://basescan.org/tx/0xf79f6dc03f69087f81ad3613e13874e26bea46d58b09071f001ab1665975ae24) | 64577285 |
+| `DecentSupporterListings_v0_1(steward, [USDC], [v02])` | `0x77a4D39E1926dB9870De6172aB8079c2CfA68946` | [`0xc56c…4914`](https://basescan.org/tx/0xc56c7067bc2e93e42d4d4796ef23c95c4b271a045f5b5506748ab9e763d54914) | 64577294 |
+
+Configuration (blocks 64577980–64577992): listings `setCreatorSource(v02, sidecar)`,
+`setPlatformFees(1000, 500, decentagency.eth)` and sidecar
+`setEditionGiftRecipient(decentagency.eth)`, where `decentagency.eth` is
+`0xcAeEd8422fB5682C298B7F0971906d446fFd4e7a`. Both contracts are verified on
+BaseScan and are exact matches on Sourcify
+([sidecar](https://repo.sourcify.dev/8453/0x3E62Ef3E204799fFD658B37b32Ff8A359c0AF4aD),
+[listings](https://repo.sourcify.dev/8453/0x77a4D39E1926dB9870De6172aB8079c2CfA68946)):
+Solidity 0.8.26, optimizer 200 runs, Cancun EVM, MIT.
+
+Creator minting stays unavailable until the steward separately grants the sidecar
+v0.2 `DEFAULT_ADMIN_ROLE` and `SUPPORTER_ROLLOUT=check` reports `ready: true`.
+App addresses remain unset until then. Prototype recovery: the sidecar has
+`recoverERC20/721/1155/ETH`; listings has `emergencyReturn` and stray-asset recovery.
 
 ### Retired Optimism Escrow Tokens (legacy history)
 

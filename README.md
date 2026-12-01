@@ -402,10 +402,10 @@ Licenses/NOTICE files identify these sources. The backend qualification and sett
 rehearsal reuses Busking's campaign engine and ArtFi's actual settlement router.
 
 `community-supporter.json` pins the existing Base v0.2 collection and leaves the
-creator sidecar and listings address unset. Activation requires deploying and
-verifying both new contracts, granting the sidecar `DEFAULT_ADMIN_ROLE` on v0.2,
-configuring the listings provenance source and fees, and matching the worker and
-frontend addresses.
+creator sidecar and listings address unset. The sidecar and listings are deployed,
+configured and verified on Base ([DEPLOYMENTS.md](DEPLOYMENTS.md)). Activation still
+requires granting the sidecar `DEFAULT_ADMIN_ROLE` on v0.2 and matching the worker
+and frontend addresses.
 The First Project reward allocation is funded/published separately; listing is
 not a reward approval. No legacy addresses are accepted as a substitute.
 
