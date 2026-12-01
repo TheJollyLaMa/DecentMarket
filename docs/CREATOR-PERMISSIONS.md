@@ -73,25 +73,47 @@ creator controls before deployment.
 
 ## Deployment and activation runbook (not authorized by this document)
 
-After separate review and explicit deployment approval:
+After separate review and explicit deployment approval, use
+[`scripts/supporter_rollout_base.js`](../scripts/supporter_rollout_base.js). Each
+phase is a dry run unless confirmed, refuses any wallet except the steward, and
+records progress in `deployments/creator-supporter-base.json` after every
+transaction. Reviewed pilot terms:
 
-1. Deploy `CreatorSupporterMinter_v0.1` with constructor arguments
-   `(existingV02Collection, sidecarAdmin, creatorRoyaltyCapBps)`. Record the
-   transaction and constructor arguments. Verify the source on BaseScan and
-   Sourcify.
-2. From the current v0.2 collection admin, grant the deployed sidecar
-   `DEFAULT_ADMIN_ROLE`. Confirm the role on-chain. Do not grant the role to a
-   frontend or creator wallet.
-3. Configure the listings contract to allow the existing v0.2 collection and
-   set `creatorSource(v02Collection, sidecar)`. Configure and verify the
-   recipient and fee terms before enabling listings.
-4. Configure the Market frontend with the v0.2 `collectionAddress`, deployed
-   `minterAddress` and listings address. Configure Busking's First Project
-   verifier with all three addresses. Preserve campaign journals during any
+| Setting | Value |
+| --- | --- |
+| Sidecar admin/pauser and listings owner | Canopy steward `0x807061DF657A7697c04045dA7d16D941861cAABc` |
+| Creator royalty cap | 5% (500 bps), so every Supporter stays resellable under the 10% combined cap |
+| Agency fees | 10% creator sale, 5% resale |
+| Fee and edition-gift recipient | `decentagency.eth`, pinned as `0xcAeEd8422fB5682C298B7F0971906d446fFd4e7a` |
+| Pay tokens | ETH and Base USDC |
+
+```sh
+npm run rehearse:creator-supporter-rollout:fork                  # keyless pinned-fork rehearsal
+SUPPORTER_ROLLOUT=check     npm run rollout:creator-supporter:base   # read-only status + app addresses
+SUPPORTER_ROLLOUT=deploy    npm run rollout:creator-supporter:base   # add CONFIRM_DEPLOY=yes to broadcast
+SUPPORTER_ROLLOUT=configure npm run rollout:creator-supporter:base   # add CONFIRM_DEPLOY=yes to broadcast
+SUPPORTER_ROLLOUT=grant     npm run rollout:creator-supporter:base   # add CONFIRM_GRANT=<sidecar address>
+```
+
+1. `deploy` creates `CreatorSupporterMinter_v0.1` `(v02, steward, 500)` and
+   `DecentSupporterListings_v0.1` `(steward, [USDC], [v02])`. Before each
+   broadcast it records the steward nonce, predicted address and ABI-encoded
+   constructor arguments. A rerun first resolves that entry: reviewed bytecode at
+   the address completes it, a nonce consumed without code is set aside, a
+   still-pending transaction stops the run, and an unsent nonce is reused. Other
+   code at a recorded address stops the rollout for review.
+2. `configure` sets `creatorSource(v02, sidecar)`, the fees and recipient, and the
+   edition-gift recipient. It sends only settings that differ, then rereads them.
+3. Verify both sources on BaseScan and Sourcify.
+4. `grant` gives the sidecar v0.2 `DEFAULT_ADMIN_ROLE` only when everything above
+   holds, both sources match on Sourcify, and `CONFIRM_GRANT` equals the recorded
+   sidecar address. Never grant the role to a frontend or creator wallet.
+5. `check` must report `ready: true`. Copy its `app` addresses into Market
+   `community-supporter.json`, Canopy `community-rewards.json#firstProject` and the
+   Busking worker `SUPPORTER_*` variables. Preserve campaign journals during any
    worker update.
-5. Re-run the local mint/list/purchase and First Project campaign rehearsals.
-   Then perform an independently reviewed Base-fork rehearsal. Only after these
-   checks should a separately approved live rollout be considered.
+6. Re-run the mint/list/purchase and First Project campaign checks against the
+   live addresses before announcing creator minting.
 
 ## Local validation
 
