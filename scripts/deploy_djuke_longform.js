@@ -9,7 +9,8 @@ const WORKER = "0x4894698f2B5cAF13Fad4Aa8fbaFE3618b960909F";
 const TOKEN = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 const ROUTER = "0x8ecca903e2a6Daa8CCbB933700e4F2C58C44A4B5";
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
-const manifestPath = path.join(__dirname, "../deployments/djuke-longform-base.json");
+const CONTRACT = "DJukeLongFormEscrowCheckout";
+const manifestPath = path.join(__dirname, "../deployments/djuke-longform-escrow-base.json");
 
 async function main() {
   if (!process.env.DBUSK_ENV_FILE) throw new Error("Provide the ignored root-owner environment file");
@@ -36,12 +37,12 @@ async function main() {
       const state = await router.funds(ethers.id(fund));
       if (!state.active || !state.exists) throw new Error(`Fund unavailable: ${fund}`);
     }
-    const artifact = require("../artifacts/contracts/DJukeLongFormCheckout.sol/DJukeLongFormCheckout.json");
+    const artifact = require(`../artifacts/contracts/${CONTRACT}.sol/${CONTRACT}.json`);
     const factory = new ethers.ContractFactory(artifact.abi, artifact.bytecode, signer);
     const deployment = await factory.getDeployTransaction(CORE, ADMIN);
-    const live = process.env.CONFIRM_DEPLOY === "djuke-longform-base";
+    const live = process.env.CONFIRM_DEPLOY === "djuke-longform-escrow-base";
     console.log(JSON.stringify({ mode: live ? "live" : "dry-run", core: CORE, admin: ADMIN,
-      surchargeUnits: "3000000", playbackUnits: "1500000", top10Units: "1500000",
+      surchargeUnits: "3000000", playbackUnits: "1500000", top10Units: "1500000", escrow: "held until DJuke fulfill",
       runtimeBytes: (artifact.deployedBytecode.length - 2) / 2,
       estimatedGas: String(await provider.estimateGas({ ...deployment, from: ADMIN })) }));
     if (!live) return;
@@ -54,7 +55,8 @@ async function main() {
     if (manifest && (manifest.core !== CORE || manifest.admin !== ADMIN ||
         manifest.deploymentDataHash !== deploymentDataHash)) throw new Error("Existing deployment manifest mismatch");
     manifest ||= { schemaVersion: 1, chainId: 8453, core: CORE, admin: ADMIN, token: TOKEN, router: ROUTER,
-      worker: WORKER, surchargeUnits: "3000000", playbackUnits: "1500000", top10Units: "1500000",
+      worker: WORKER, contract: CONTRACT, surchargeUnits: "3000000", playbackUnits: "1500000", top10Units: "1500000",
+      escrow: "released to funds only after DJuke fulfill; refundable by worker/steward, or listener after 24h",
       deploymentDataHash, sourceVerified: false };
     const save = () => {
       fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
@@ -77,14 +79,14 @@ async function main() {
     const checkout = new ethers.Contract(manifest.address, artifact.abi, provider);
     if (!same(await checkout.owner(), ADMIN) || !same(await checkout.djuke(), CORE) ||
         !same(await checkout.paymentToken(), TOKEN) || !same(await checkout.fundRouter(), ROUTER) ||
-        await checkout.SURCHARGE() !== 3000000n || await checkout.paused()) throw new Error("Deployed checkout identity mismatch");
+        await checkout.SURCHARGE() !== 3000000n || await checkout.REFUND_DELAY() !== 86400n || await checkout.paused()) throw new Error("Deployed checkout identity mismatch");
     process.env.ETHERSCAN_API_KEY = verificationKey;
     process.env.BASE_RPC_URL = rpc;
     process.env.HARDHAT_NETWORK = "base";
     const hre = require("hardhat");
     try {
       await hre.run("verify:verify", { address: manifest.address, constructorArguments: [CORE, ADMIN],
-        contract: "contracts/DJukeLongFormCheckout.sol:DJukeLongFormCheckout" });
+        contract: `contracts/${CONTRACT}.sol:${CONTRACT}` });
     } catch (error) {
       if (!/already verified/i.test(error.message)) throw error;
       console.log("BaseScan reports this exact contract is already verified.");
