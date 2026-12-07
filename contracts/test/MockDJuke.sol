@@ -21,9 +21,12 @@ contract MockDJukeToken is ERC20 {
 contract MockDJukeRouter {
     mapping(bytes32 => uint256) public received;
     bool public rejectDeposits;
+    bytes32 public rejectedFund;
+    function setRejectedFund(bytes32 fundId) external { rejectedFund = fundId; }
     function setRejectDeposits(bool reject) external { rejectDeposits = reject; }
     function fundToken(bytes32 fundId, address asset, uint256 amount) external {
         require(!rejectDeposits, "Fund unavailable");
+        require(fundId != rejectedFund, "Specific fund unavailable");
         require(IERC20(asset).transferFrom(msg.sender, address(this), amount), "Deposit transfer failed");
         received[fundId] += amount;
     }
