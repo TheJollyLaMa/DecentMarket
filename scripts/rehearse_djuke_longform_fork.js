@@ -16,7 +16,7 @@ async function main() {
   const core = await ethers.getContractAt("DecentJukeBox_v0_5", "0xf51D2F7892cF9D49e14DF4afDf227a59ee170A51");
   assert.equal((await core.gasWorker()).toLowerCase(), worker.address.toLowerCase());
   const [admin, listener, other] = await ethers.getSigners();
-  const sidecar = await (await ethers.getContractFactory("DJukeLongFormCheckout")).deploy(core.target, admin.address);
+  const sidecar = await (await ethers.getContractFactory("DJukeLongFormEscrowCheckout")).deploy(core.target, admin.address);
   const tokenAddress = await core.paymentToken(), routerAddress = await core.fundRouter();
   const token = new ethers.Contract(tokenAddress, ["function balanceOf(address) view returns(uint256)",
     "function transfer(address,uint256) returns(bool)", "function approve(address,uint256) returns(bool)"], listener);
@@ -56,17 +56,52 @@ async function main() {
   const after = await balances();
   assert.equal(before[0] - after[0], total);
   assert.equal(after[1] - before[1], price);
-  assert.equal(after[2] - before[2], 1500000n);
-  assert.equal(after[3] - before[3], 1500000n);
+  assert.equal(after[2], before[2]);
+  assert.equal(after[3], before[3]);
+  assert.equal(await token.balanceOf(sidecar.target), 3000000n);
+  await assert.rejects(sidecar.releaseSurcharge(requestId), /Slot not played yet/);
   assert.equal(await sidecar.requestOwners(requestId), listener.address);
   assert.equal((await core.getRequest(requestId)).payer.toLowerCase(), sidecar.target.toLowerCase());
-  assert.equal(await token.balanceOf(sidecar.target), 0n);
   const change = { listener: listener.address, requestId, songId: replacement, revision: 0, deadline };
   const changeSignature = await worker.signTypedData(longFormDomain(sidecar.target), LONG_FORM_REPLACEMENT_TYPES, change);
   await (await sidecar.connect(listener).replaceRequest(requestId, replacement, 0, deadline, changeSignature)).wait();
   assert.equal((await core.getRequest(requestId)).songId, replacement);
   assert.deepEqual(await balances(), after);
+
+  const steward = "0x807061DF657A7697c04045dA7d16D941861cAABc";
+  assert.ok(await core.hasRole(ethers.ZeroHash, steward));
+  await network.provider.send("hardhat_impersonateAccount", [steward]);
+  await network.provider.send("hardhat_setBalance", [steward, ethers.toBeHex(ethers.parseEther("1"))]);
+  const stewardSigner = await ethers.getSigner(steward);
+  await (await core.connect(stewardSigner).grantRole(await core.FULFILLER_ROLE(), admin.address)).wait();
+  for (let head = await core.headRequestId(); head <= requestId; head++) {
+    const pending = await core.getRequest(head);
+    await (await core.connect(admin).fulfill(head, pending.songId, pending.revision, ethers.id(`fork-rehearsal-${head}`))).wait();
+  }
+  await (await sidecar.connect(other).releaseSurcharge(requestId)).wait();
+  const released = await balances();
+  assert.equal(released[2] - before[2], 1500000n);
+  assert.equal(released[3] - before[3], 1500000n);
+  assert.equal(await token.balanceOf(sidecar.target), 0n);
+
+  const nextPrice = await core.quote(), nextNonce = await core.gasQuoteNonces(sidecar.target);
+  const nextDeadline = (await ethers.provider.getBlock("latest")).timestamp + 120;
+  const nextAuth = { listener: listener.address, songId, maxPrice: nextPrice, nonce: nextNonce, deadline: nextDeadline };
+  await (await token.connect(await ethers.getSigner(routerAddress)).transfer(listener.address, nextPrice + 3000000n)).wait();
+  await (await token.approve(sidecar.target, nextPrice + 3000000n)).wait();
+  const refundId = await core.nextRequestId();
+  await (await sidecar.connect(listener).requestPlay(songId, nextPrice, nextNonce, nextDeadline,
+    await worker.signTypedData({ name: "DecentJukeBox", version: "0.2", chainId: 8453, verifyingContract: core.target }, gasTypes,
+      { ...nextAuth, listener: sidecar.target, fulfillmentCostWei: 0 }),
+    await worker.signTypedData(longFormDomain(sidecar.target), LONG_FORM_TYPES, nextAuth))).wait();
+  const beforeRefund = await token.balanceOf(listener.address);
+  await network.provider.send("hardhat_impersonateAccount", [worker.address]);
+  await network.provider.send("hardhat_setBalance", [worker.address, ethers.toBeHex(ethers.parseEther("1"))]);
+  await (await sidecar.connect(await ethers.getSigner(worker.address)).refundSurcharge(refundId)).wait();
+  assert.equal(await token.balanceOf(listener.address) - beforeRefund, 3000000n);
+  assert.deepEqual((await balances()).slice(2), released.slice(2));
   console.log(JSON.stringify({ localForkOnly: true, baseCore: core.target, surchargeUnits: "3000000",
-    playbackUnits: "1500000", top10Units: "1500000", ownershipAndReplacementVerified: true }));
+    heldUntilFulfill: true, releasedPlaybackUnits: "1500000", releasedTop10Units: "1500000",
+    workerRefundVerified: true, ownershipAndReplacementVerified: true }));
 }
 main().catch(error => { console.error(error.shortMessage || error.message); process.exitCode = 1; });

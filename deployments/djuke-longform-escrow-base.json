@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "chainId": 8453,
+  "core": "0xf51D2F7892cF9D49e14DF4afDf227a59ee170A51",
+  "admin": "0x807061DF657A7697c04045dA7d16D941861cAABc",
+  "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "router": "0x8ecca903e2a6Daa8CCbB933700e4F2C58C44A4B5",
+  "worker": "0x4894698f2B5cAF13Fad4Aa8fbaFE3618b960909F",
+  "contract": "DJukeLongFormEscrowCheckout",
+  "surchargeUnits": "3000000",
+  "playbackUnits": "1500000",
+  "top10Units": "1500000",
+  "escrow": "released to funds only after DJuke fulfill; refundable by worker/steward, or listener after 24h",
+  "deploymentDataHash": "0xb86aacddbc7ea3b2494ec652ce4fae2ac04def28eb3e6d4019a4b1e7ec8e842f",
+  "sourceVerified": true,
+  "transactionHash": "0x5200a92018410fbf84650ea02daf0595b805b2fc0ff3a6cbb77c686a21139653",
+  "address": "0x3465Fd98C2572febdc0c4EAF9Ad0f9878349A2D1",
+  "blockNumber": 67464215
+}
