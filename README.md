@@ -1,5 +1,32 @@
 # DecentMarket
 
+## DJuke paid long-form add-on
+
+[`DJukeLongFormCheckout`](contracts/DJukeLongFormCheckout.sol) wraps the existing
+Base DJuke v0.5. One USDC transaction pays its queue-tier price plus 3 USDC,
+depositing 1.50 each into the Playback and Top10 funds atomically. Artist and
+ordinary fund settlement remain in the core. Worker-signed EIP-712 authorizations
+bind the original listener; replacements preserve that ownership without another
+surcharge. The sidecar has an explicit root-admin pause and token recovery.
+It is a prototype, not an immutable/no-admin custody promise. Core refunds
+received by the sidecar require an audited steward transfer to the listener.
+
+Run `npx hardhat test test/DJukeLongFormCheckout.test.js test/DecentJukeBox_v05_sponsored.test.js`.
+For a local-only rehearsal, set `BASE_FORK_RPC`, `DBUSK_ENV_FILE` to the ignored
+worker environment file and `DBUSK_SOURCE_DIR` to the receiving DecentBusking
+checkout, then run `npx hardhat run scripts/rehearse_djuke_longform_fork.js`.
+It signs only local-fork requests; no transaction is sent to Base.
+
+`node scripts/deploy_djuke_longform.js` defaults to a read-only Base preflight.
+It requires `DBUSK_ENV_FILE` pointing to the ignored root-owner environment.
+`DJUKE_DEPLOY_KEY_NAME` selects a non-default signer field if required.
+`DJUKE_VERIFY_ENV_FILE` may separately supply explorer credentials. Never commit
+those files. Only `CONFIRM_DEPLOY=djuke-longform-base` permits deployment; the
+script persists/resumes its transaction and requires BaseScan source verification.
+Worker activation is separate and must wait for `sourceVerified: true` in the
+deployment manifest and a compatible, safely drained DecentBusking release.
+No core migration or changes to its existing queues/credits are required.
+
 ### Supporter Star arrivals
 
 The catalog and collectible card are nonmodal panels below the header. Before
