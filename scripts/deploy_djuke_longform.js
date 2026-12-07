@@ -66,11 +66,11 @@ async function main() {
       manifest.transactionHash = contract.deploymentTransaction().hash;
       save();
     }
+    const receipt = await provider.waitForTransaction(manifest.transactionHash, 2, 180000);
+    if (receipt?.status !== 1 || !receipt.contractAddress) throw new Error("Deployment did not confirm");
     const transaction = await provider.getTransaction(manifest.transactionHash);
     if (!transaction || !same(transaction.from, ADMIN) || transaction.to !== null ||
         ethers.keccak256(transaction.data) !== deploymentDataHash) throw new Error("Deployment transaction identity mismatch");
-    const receipt = await provider.waitForTransaction(manifest.transactionHash, 2, 180000);
-    if (receipt?.status !== 1 || !receipt.contractAddress) throw new Error("Deployment did not confirm");
     manifest.address = receipt.contractAddress;
     manifest.blockNumber = receipt.blockNumber;
     save();
