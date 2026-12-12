@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "chainId": 8453,
+  "contract": "WatchPartyEscrow",
+  "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "router": "0x8ecca903e2a6Daa8CCbB933700e4F2C58C44A4B5",
+  "worker": "0x4894698f2B5cAF13Fad4Aa8fbaFE3618b960909F",
+  "admin": "0x807061DF657A7697c04045dA7d16D941861cAABc",
+  "unitPriceUnits": "1000000",
+  "unitSeconds": 300,
+  "maxVideoSeconds": 7200,
+  "escrow": "held until the party airs; worker settles aired share 50/50 Playback/Top10 and refunds the rest; payer may reclaim 24h after the slot",
+  "deploymentDataHash": "0x5d8b9ceef98fda07b87f1cc66de0f242ee1b823e1b2018df1bc06ee8783e567b",
+  "sourceVerified": true,
+  "transactionHash": "0x2c2e6c755265f127f140222d29c024934f97eea3047a85621b67beda61031957",
+  "address": "0x0B8D553157cCe9cCc596f9433d72Eb09C23F092A",
+  "blockNumber": 69522635
+}
