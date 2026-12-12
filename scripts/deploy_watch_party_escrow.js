@@ -75,6 +75,8 @@ async function main() {
     process.env.BASE_RPC_URL = rpc;
     process.env.HARDHAT_NETWORK = "base";
     const hre = require("hardhat");
+    // Under `hardhat run` the config is already loaded, so the key must be set on it directly.
+    hre.config.etherscan.apiKey = verificationKey;
     try {
       await hre.run("verify:verify", { address: manifest.address, constructorArguments: ARGS,
         contract: `contracts/${CONTRACT}.sol:${CONTRACT}` });
