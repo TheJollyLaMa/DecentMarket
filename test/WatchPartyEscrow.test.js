@@ -8,7 +8,8 @@ describe("Watch party escrow", function () {
   const video = ethers.id("youtube:dQw4w9WgXcQ");
   const types = { WatchPartyBooking: [
     { name: "payer", type: "address" }, { name: "bookingId", type: "bytes32" }, { name: "videoHash", type: "bytes32" },
-    { name: "startAt", type: "uint64" }, { name: "videoSeconds", type: "uint32" }, { name: "deadline", type: "uint256" },
+    { name: "startAt", type: "uint64" }, { name: "videoSeconds", type: "uint32" },
+    { name: "unitPrice", type: "uint32" }, { name: "deadline", type: "uint256" },
   ] };
   beforeEach(async function () {
     [admin, listener, other, worker] = await ethers.getSigners();
@@ -18,12 +19,14 @@ describe("Watch party escrow", function () {
     await token.mint(listener.address, 100_000_000);
     await token.connect(listener).approve(escrow.target, 100_000_000);
   });
-  async function args({ id = "party-1", seconds = 889, startIn = 3600, payer = listener.address, signer = worker } = {}) {
+  async function args({ id = "party-1", seconds = 889, startIn = 3600, payer = listener.address,
+    signer = worker, unitPrice = 1_000_000 } = {}) {
     const now = await time.latest();
-    const value = { payer, bookingId: ethers.id(id), videoHash: video, startAt: now + startIn, videoSeconds: seconds, deadline: now + 600 };
+    const value = { payer, bookingId: ethers.id(id), videoHash: video, startAt: now + startIn,
+      videoSeconds: seconds, unitPrice, deadline: now + 600 };
     const signature = await signer.signTypedData({ name: "DecentBuskingWatchParty", version: "2",
       chainId: (await ethers.provider.getNetwork()).chainId, verifyingContract: escrow.target }, types, value);
-    return [value.bookingId, video, value.startAt, seconds, value.deadline, signature];
+    return [value.bookingId, video, value.startAt, seconds, unitPrice, value.deadline, signature];
   }
 
   it("prices ten-second increments with a three-minute minimum and rounds the total only once", async function () {
@@ -70,6 +73,26 @@ describe("Watch party escrow", function () {
     await time.increaseTo(booking[2] + 700);
     await expect(escrow.connect(admin).settle(booking[0], 9999))
       .to.emit(escrow, "WatchPartySettled").withArgs(booking[0], 600, 1_000_000, 1_000_000, 0);
+  });
+
+  it("changes future prices only, rejecting stale or edited quotes without taking funds", async function () {
+    const booked = await args({ seconds: 600 });
+    await escrow.connect(listener).book(...booked);
+    const stale = await args({ id: "stale-rate", seconds: 300 });
+    await expect(escrow.connect(other).setUnitPrice(1_500_000))
+      .to.be.revertedWithCustomError(escrow, "OwnableUnauthorizedAccount");
+    await expect(escrow.setUnitPrice(0)).to.be.revertedWith("Invalid watch party rate");
+    await expect(escrow.setUnitPrice(1_500_000)).to.emit(escrow, "UnitPriceUpdated").withArgs(1_000_000, 1_500_000);
+    await expect(escrow.connect(listener).book(...stale)).to.be.revertedWith("Watch party rate changed");
+    stale[4] = 1_500_000;
+    await expect(escrow.connect(listener).book(...stale)).to.be.revertedWith("Invalid booking authorization");
+    expect(await token.balanceOf(listener.address)).to.equal(98_000_000);
+    const newBooking = await args({ id: "new-rate", seconds: 300, unitPrice: 1_500_000 });
+    await expect(escrow.connect(listener).book(...newBooking))
+      .to.emit(escrow, "WatchPartyBooked").withArgs(newBooking[0], listener.address, video, newBooking[2], 300, 1_500_000);
+    await time.increaseTo(booked[2]);
+    await expect(escrow.connect(worker).settle(booked[0], 300))
+      .to.emit(escrow, "WatchPartySettled").withArgs(booked[0], 300, 500_000, 500_000, 1_000_000);
   });
 
   it("charges the minimum for short positive playback, refunds unplayed bookings and preserves the odd-unit split", async function () {

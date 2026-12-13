@@ -34,7 +34,7 @@ async function main() {
     const deployment = await factory.getDeployTransaction(...ARGS);
     const live = process.env.CONFIRM_DEPLOY === "watch-party-escrow-v2-base";
     console.log(JSON.stringify({ mode: live ? "live" : "dry-run", token: TOKEN, router: ROUTER, worker: WORKER, admin: ADMIN,
-      price: "$1 per 5 minutes, 10-second increments, 3-minute minimum, max 2h",
+      price: "Initial $1 per 5 minutes (owner-adjustable), 10-second increments, 3-minute minimum, max 2h",
       pricingVersion: 2, split: "aired share 50% Playback / 50% Top10, rest refunded",
       runtimeBytes: (artifact.deployedBytecode.length - 2) / 2,
       estimatedGas: String(await provider.estimateGas({ ...deployment, from: ADMIN })) }));
@@ -72,7 +72,7 @@ async function main() {
     const escrow = new ethers.Contract(manifest.address, artifact.abi, provider);
     if (!same(await escrow.owner(), ADMIN) || !same(await escrow.worker(), WORKER) ||
         !same(await escrow.paymentToken(), TOKEN) || !same(await escrow.fundRouter(), ROUTER) ||
-        await escrow.pricingVersion() !== 2n || await escrow.priceFor(180) !== 600000n ||
+        await escrow.pricingVersion() !== 2n || await escrow.unitPrice() !== 1000000n || await escrow.priceFor(180) !== 600000n ||
         await escrow.priceFor(301) !== 1033334n || await escrow.paused()) throw new Error("Deployed escrow identity mismatch");
     process.env.ETHERSCAN_API_KEY = verificationKey;
     process.env.BASE_RPC_URL = rpc;
