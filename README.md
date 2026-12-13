@@ -1,5 +1,19 @@
 # DecentMarket
 
+## Cross-app token links
+
+Busking/DVert links use `?chainId=8453&contract=0x...&tokenId=...`. Market opens
+the exact collection/token from its verified public listings, without forcing
+ads into the Supporter category. Missing listings stay visibly unavailable;
+another token is never substituted. Existing Supporter Star links retain their
+collection restrictions and Supporter-only view. This is a purchase handoff,
+not the pooled sale/independent-claim implementation tracked in #102.
+
+Reuse: adapt the existing `parseMarketArrival`, `arrivalProduct` and verified
+listing/card flow instead of adding a second checkout. Run
+`node --test test/market-arrival.test.mjs`; the existing browser rehearsal also
+supports `ARRIVAL_KIND=dvert` and an optional `PLAYWRIGHT_CHROMIUM_EXECUTABLE`.
+
 ## DJuke paid long-form add-on
 
 [`DJukeLongFormCheckout`](contracts/DJukeLongFormCheckout.sol) wraps the existing
