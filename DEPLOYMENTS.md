@@ -423,9 +423,13 @@ immutable. Preserve all old manifests, journals, NFT ownership and fund receipts
 Deployment output, when authorized, is recorded in
 `deployments/devert-v02-base.json`; do not label the release live until that
 manifest and the worker/site cutover are verified.
-# Watch-party pricing v2 (source only; not deployed)
+# Watch-party pricing v2 (Base)
 
 `WatchPartyEscrow` now reports `pricingVersion=2` and signs EIP-712 domain version `"2"`.
+The [verified Base deployment](https://basescan.org/address/0xB3dcFF996EB00E0b59b05D9748e75A7B6CD4B90e#code)
+is recorded in [`deployments/watch-party-escrow-v2-base.json`](deployments/watch-party-escrow-v2-base.json).
+Its ENS name, `watch-party-escrow.decentbusking.decentagency.eth`, has a Base address record
+published through the Ethereum ENS registry.
 Price is `ceil(max(180, ceil(seconds/10)*10) * unitPrice / 300)` USDC micro-units.
 At the default rate (`unitPrice=1_000_000`):
 180s = $0.60, 300s = $1, 301s = $1.033334. Positive aired time uses that formula,
