@@ -423,3 +423,18 @@ immutable. Preserve all old manifests, journals, NFT ownership and fund receipts
 Deployment output, when authorized, is recorded in
 `deployments/devert-v02-base.json`; do not label the release live until that
 manifest and the worker/site cutover are verified.
+# Watch-party pricing v2 (source only; not deployed)
+
+`WatchPartyEscrow` now reports `pricingVersion=2` and signs EIP-712 domain version `"2"`.
+Price is `ceil(max(180, ceil(seconds/10)*10) * 1_000_000 / 300)` USDC micro-units:
+180s = $0.60, 300s = $1, 301s = $1.033334. Positive aired time uses that formula,
+bounded by the booked actual video length; zero aired time refunds the full booking.
+The existing router API and 50/50 Playback/Top10 proportions remain unchanged, with any odd
+micro-unit going to Top10. No per-increment truncation is accumulated.
+
+The verified Base address `0x0B8D553157cCe9cCc596f9433d72Eb09C23F092A` remains immutable v1.
+Do not overwrite its deployment record or reprice existing bookings. A steward must deploy and
+verify a replacement with the same native Base USDC/router, drain legacy held bookings with the
+legacy worker, then coordinate Busking worker address + `WATCH_PARTY_PRICING_VERSION=2` and site
+address changes. Archive the legacy store/address for recovery; no funds move in this source change.
+Adapted existing MIT `priceFor`/`settle` from main `f7cb337`; no new payout abstraction.

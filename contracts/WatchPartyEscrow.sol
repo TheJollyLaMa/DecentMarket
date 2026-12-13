@@ -12,8 +12,8 @@ interface IWatchPartyFundRouter {
     function fundToken(bytes32 fundId, address asset, uint256 amount) external;
 }
 
-/// @notice DecentBusking public watch parties: a listener rents the radio for a YouTube video at $1 per started
-/// five minutes. Payment is held until the party airs; the worker then charges only the seconds that played,
+/// @notice DecentBusking public watch parties: $1 per five minutes, billed in ten-second increments with a
+/// three-minute minimum. Payment is held until the party airs; the worker then charges the billable aired time,
 /// split evenly between the Playback and Top10 funds, and returns the rest to the listener.
 /// @dev The worker signs each booking after checking that the slot is free. Paid length is also the length that
 /// airs, so declaring a shorter video only buys a shorter slot.
@@ -24,6 +24,9 @@ contract WatchPartyEscrow is Ownable2Step, ReentrancyGuard, Pausable, EIP712 {
 
     uint256 public constant UNIT_PRICE = 1_000_000;
     uint256 public constant UNIT_SECONDS = 5 minutes;
+    uint256 public constant BILLING_SECONDS = 10;
+    uint256 public constant MIN_BILLABLE_SECONDS = 3 minutes;
+    uint256 public constant pricingVersion = 2;
     uint256 public constant MAX_VIDEO_SECONDS = 2 hours;
     uint256 public constant SLOT_SLACK = 15 minutes;
     uint256 public constant REFUND_DELAY = 24 hours;
@@ -49,7 +52,7 @@ contract WatchPartyEscrow is Ownable2Step, ReentrancyGuard, Pausable, EIP712 {
     event AdministratorRecovery(address indexed token, address indexed recipient, uint256 amount);
 
     constructor(address token, address router, address worker_, address admin)
-        Ownable(admin) EIP712("DecentBuskingWatchParty", "1") {
+        Ownable(admin) EIP712("DecentBuskingWatchParty", "2") {
         require(token.code.length > 0 && router.code.length > 0, "Invalid token or router");
         paymentToken = IERC20(token);
         fundRouter = IWatchPartyFundRouter(router);
@@ -58,7 +61,9 @@ contract WatchPartyEscrow is Ownable2Step, ReentrancyGuard, Pausable, EIP712 {
 
     function priceFor(uint256 videoSeconds) public pure returns (uint256) {
         require(videoSeconds > 0 && videoSeconds <= MAX_VIDEO_SECONDS, "Video length out of range");
-        return (videoSeconds + UNIT_SECONDS - 1) / UNIT_SECONDS * UNIT_PRICE;
+        uint256 billable = (videoSeconds + BILLING_SECONDS - 1) / BILLING_SECONDS * BILLING_SECONDS;
+        if (billable < MIN_BILLABLE_SECONDS) billable = MIN_BILLABLE_SECONDS;
+        return (billable * UNIT_PRICE + UNIT_SECONDS - 1) / UNIT_SECONDS;
     }
 
     function heldBookings() external view returns (bytes32[] memory) { return _held; }
@@ -88,7 +93,7 @@ contract WatchPartyEscrow is Ownable2Step, ReentrancyGuard, Pausable, EIP712 {
         require(playedSeconds == 0 || block.timestamp >= booking.startAt, "Party has not started");
         uint32 played = playedSeconds > booking.videoSeconds ? booking.videoSeconds : playedSeconds;
         uint256 amount = booking.amount;
-        uint256 charge = amount * played / booking.videoSeconds;
+        uint256 charge = played == 0 ? 0 : priceFor(played);
         address payer = booking.payer;
         _close(bookingId, Status.Settled, amount);
         uint256 playback = charge / 2;

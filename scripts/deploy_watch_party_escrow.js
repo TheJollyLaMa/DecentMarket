@@ -10,7 +10,7 @@ const ROUTER = "0x8ecca903e2a6Daa8CCbB933700e4F2C58C44A4B5";
 const CONTRACT = "WatchPartyEscrow";
 const ARGS = [TOKEN, ROUTER, WORKER, ADMIN];
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
-const manifestPath = path.join(__dirname, "../deployments/watch-party-escrow-base.json");
+const manifestPath = path.join(__dirname, "../deployments/watch-party-escrow-v2-base.json");
 
 async function main() {
   if (!process.env.DBUSK_ENV_FILE) throw new Error("Provide the ignored root-owner environment file");
@@ -32,9 +32,10 @@ async function main() {
     const artifact = require(`../artifacts/contracts/${CONTRACT}.sol/${CONTRACT}.json`);
     const factory = new ethers.ContractFactory(artifact.abi, artifact.bytecode, signer);
     const deployment = await factory.getDeployTransaction(...ARGS);
-    const live = process.env.CONFIRM_DEPLOY === "watch-party-escrow-base";
+    const live = process.env.CONFIRM_DEPLOY === "watch-party-escrow-v2-base";
     console.log(JSON.stringify({ mode: live ? "live" : "dry-run", token: TOKEN, router: ROUTER, worker: WORKER, admin: ADMIN,
-      price: "$1 per started 5 minutes, max 2h", split: "aired share 50% Playback / 50% Top10, rest refunded",
+      price: "$1 per 5 minutes, 10-second increments, 3-minute minimum, max 2h",
+      pricingVersion: 2, split: "aired share 50% Playback / 50% Top10, rest refunded",
       runtimeBytes: (artifact.deployedBytecode.length - 2) / 2,
       estimatedGas: String(await provider.estimateGas({ ...deployment, from: ADMIN })) }));
     if (!live) return;
@@ -47,6 +48,7 @@ async function main() {
     if (manifest && manifest.deploymentDataHash !== deploymentDataHash) throw new Error("Existing deployment manifest mismatch");
     manifest ||= { schemaVersion: 1, chainId: 8453, contract: CONTRACT, token: TOKEN, router: ROUTER, worker: WORKER,
       admin: ADMIN, unitPriceUnits: "1000000", unitSeconds: 300, maxVideoSeconds: 7200,
+      pricingVersion: 2, billingSeconds: 10, minBillableSeconds: 180,
       escrow: "held until the party airs; worker settles aired share 50/50 Playback/Top10 and refunds the rest; payer may reclaim 24h after the slot",
       deploymentDataHash, sourceVerified: false };
     const save = () => {
@@ -70,7 +72,8 @@ async function main() {
     const escrow = new ethers.Contract(manifest.address, artifact.abi, provider);
     if (!same(await escrow.owner(), ADMIN) || !same(await escrow.worker(), WORKER) ||
         !same(await escrow.paymentToken(), TOKEN) || !same(await escrow.fundRouter(), ROUTER) ||
-        await escrow.priceFor(889) !== 3000000n || await escrow.paused()) throw new Error("Deployed escrow identity mismatch");
+        await escrow.pricingVersion() !== 2n || await escrow.priceFor(180) !== 600000n ||
+        await escrow.priceFor(301) !== 1033334n || await escrow.paused()) throw new Error("Deployed escrow identity mismatch");
     process.env.ETHERSCAN_API_KEY = verificationKey;
     process.env.BASE_RPC_URL = rpc;
     process.env.HARDHAT_NETWORK = "base";
