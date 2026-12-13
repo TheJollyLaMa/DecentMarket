@@ -12,25 +12,36 @@ interface IWatchPartyFundRouter {
     function fundToken(bytes32 fundId, address asset, uint256 amount) external;
 }
 
-/// @notice DecentBusking public watch parties: a listener rents the radio for a YouTube video at $1 per started
-/// five minutes. Payment is held until the party airs; the worker then charges only the seconds that played,
+/// @notice DecentBusking public watch parties: an owner-set rate per five minutes, billed in ten-second increments
+/// with a three-minute minimum. The rate is locked at booking; the worker then charges the billable aired time,
 /// split evenly between the Playback and Top10 funds, and returns the rest to the listener.
 /// @dev The worker signs each booking after checking that the slot is free. Paid length is also the length that
 /// airs, so declaring a shorter video only buys a shorter slot.
 contract WatchPartyEscrow is Ownable2Step, ReentrancyGuard, Pausable, EIP712 {
     using SafeERC20 for IERC20;
     enum Status { None, Held, Settled, Refunded }
-    struct Booking { address payer; uint64 startAt; uint32 videoSeconds; uint96 amount; bytes32 videoHash; Status status; }
+    struct Booking {
+        address payer;
+        uint64 startAt;
+        uint32 videoSeconds;
+        uint96 amount;
+        bytes32 videoHash;
+        Status status;
+        uint32 unitPrice;
+    }
 
-    uint256 public constant UNIT_PRICE = 1_000_000;
+    uint32 public unitPrice = 1_000_000;
     uint256 public constant UNIT_SECONDS = 5 minutes;
+    uint256 public constant BILLING_SECONDS = 10;
+    uint256 public constant MIN_BILLABLE_SECONDS = 3 minutes;
+    uint256 public constant pricingVersion = 2;
     uint256 public constant MAX_VIDEO_SECONDS = 2 hours;
     uint256 public constant SLOT_SLACK = 15 minutes;
     uint256 public constant REFUND_DELAY = 24 hours;
     bytes32 public constant PLAYBACK_FUND = keccak256("dbusk-playback");
     bytes32 public constant TOP_TEN_FUND = keccak256("dbusk-top10");
     bytes32 private constant BOOKING_TYPEHASH = keccak256(
-        "WatchPartyBooking(address payer,bytes32 bookingId,bytes32 videoHash,uint64 startAt,uint32 videoSeconds,uint256 deadline)"
+        "WatchPartyBooking(address payer,bytes32 bookingId,bytes32 videoHash,uint64 startAt,uint32 videoSeconds,uint32 unitPrice,uint256 deadline)"
     );
 
     IERC20 public immutable paymentToken;
@@ -46,34 +57,42 @@ contract WatchPartyEscrow is Ownable2Step, ReentrancyGuard, Pausable, EIP712 {
     event WatchPartySettled(bytes32 indexed bookingId, uint32 playedSeconds, uint256 playback, uint256 topTen, uint256 refunded);
     event WatchPartyRefunded(bytes32 indexed bookingId, address indexed payer, address indexed by, uint256 amount);
     event WorkerUpdated(address indexed worker);
+    event UnitPriceUpdated(uint32 previousPrice, uint32 newPrice);
     event AdministratorRecovery(address indexed token, address indexed recipient, uint256 amount);
 
     constructor(address token, address router, address worker_, address admin)
-        Ownable(admin) EIP712("DecentBuskingWatchParty", "1") {
+        Ownable(admin) EIP712("DecentBuskingWatchParty", "2") {
         require(token.code.length > 0 && router.code.length > 0, "Invalid token or router");
         paymentToken = IERC20(token);
         fundRouter = IWatchPartyFundRouter(router);
         _setWorker(worker_);
     }
 
-    function priceFor(uint256 videoSeconds) public pure returns (uint256) {
+    function priceFor(uint256 videoSeconds) external view returns (uint256) {
+        return _priceFor(videoSeconds, unitPrice);
+    }
+
+    function _priceFor(uint256 videoSeconds, uint32 rate) private pure returns (uint256) {
         require(videoSeconds > 0 && videoSeconds <= MAX_VIDEO_SECONDS, "Video length out of range");
-        return (videoSeconds + UNIT_SECONDS - 1) / UNIT_SECONDS * UNIT_PRICE;
+        uint256 billable = (videoSeconds + BILLING_SECONDS - 1) / BILLING_SECONDS * BILLING_SECONDS;
+        if (billable < MIN_BILLABLE_SECONDS) billable = MIN_BILLABLE_SECONDS;
+        return (billable * rate + UNIT_SECONDS - 1) / UNIT_SECONDS;
     }
 
     function heldBookings() external view returns (bytes32[] memory) { return _held; }
 
-    function book(bytes32 bookingId, bytes32 videoHash, uint64 startAt, uint32 videoSeconds, uint256 deadline,
-        bytes calldata authorization) external whenNotPaused nonReentrant {
+    function book(bytes32 bookingId, bytes32 videoHash, uint64 startAt, uint32 videoSeconds, uint32 quotedUnitPrice,
+        uint256 deadline, bytes calldata authorization) external whenNotPaused nonReentrant {
         require(deadline >= block.timestamp && deadline <= block.timestamp + 15 minutes, "Expired authorization");
         require(bookings[bookingId].status == Status.None, "Booking exists");
         require(startAt + 10 minutes >= block.timestamp, "Slot already started");
+        require(quotedUnitPrice == unitPrice, "Watch party rate changed");
         require(SignatureChecker.isValidSignatureNow(worker, _hashTypedDataV4(keccak256(abi.encode(
-            BOOKING_TYPEHASH, msg.sender, bookingId, videoHash, startAt, videoSeconds, deadline
+            BOOKING_TYPEHASH, msg.sender, bookingId, videoHash, startAt, videoSeconds, quotedUnitPrice, deadline
         ))), authorization), "Invalid booking authorization");
-        uint256 amount = priceFor(videoSeconds);
+        uint256 amount = _priceFor(videoSeconds, quotedUnitPrice);
         paymentToken.safeTransferFrom(msg.sender, address(this), amount);
-        bookings[bookingId] = Booking(msg.sender, startAt, videoSeconds, uint96(amount), videoHash, Status.Held);
+        bookings[bookingId] = Booking(msg.sender, startAt, videoSeconds, uint96(amount), videoHash, Status.Held, quotedUnitPrice);
         _heldSlot[bookingId] = _held.length + 1;
         _held.push(bookingId);
         heldTotal += amount;
@@ -88,7 +107,7 @@ contract WatchPartyEscrow is Ownable2Step, ReentrancyGuard, Pausable, EIP712 {
         require(playedSeconds == 0 || block.timestamp >= booking.startAt, "Party has not started");
         uint32 played = playedSeconds > booking.videoSeconds ? booking.videoSeconds : playedSeconds;
         uint256 amount = booking.amount;
-        uint256 charge = amount * played / booking.videoSeconds;
+        uint256 charge = played == 0 ? 0 : _priceFor(played, booking.unitPrice);
         address payer = booking.payer;
         _close(bookingId, Status.Settled, amount);
         uint256 playback = charge / 2;
@@ -129,6 +148,12 @@ contract WatchPartyEscrow is Ownable2Step, ReentrancyGuard, Pausable, EIP712 {
     }
 
     function setWorker(address worker_) external onlyOwner { _setWorker(worker_); }
+
+    function setUnitPrice(uint32 newPrice) external onlyOwner {
+        require(newPrice > 0, "Invalid watch party rate");
+        emit UnitPriceUpdated(unitPrice, newPrice);
+        unitPrice = newPrice;
+    }
 
     function _setWorker(address worker_) private {
         require(worker_ != address(0), "Invalid worker");

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "chainId": 8453,
+  "contract": "WatchPartyEscrow",
+  "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "router": "0x8ecca903e2a6Daa8CCbB933700e4F2C58C44A4B5",
+  "worker": "0x4894698f2B5cAF13Fad4Aa8fbaFE3618b960909F",
+  "admin": "0x807061DF657A7697c04045dA7d16D941861cAABc",
+  "unitPriceUnits": "1000000",
+  "unitSeconds": 300,
+  "maxVideoSeconds": 7200,
+  "pricingVersion": 2,
+  "billingSeconds": 10,
+  "minBillableSeconds": 180,
+  "escrow": "held until the party airs; worker settles aired share 50/50 Playback/Top10 and refunds the rest; payer may reclaim 24h after the slot",
+  "deploymentDataHash": "0x56e09d97f38106bf820d29ff6801644452e6dbbbe8a533023558c1be51f82b84",
+  "sourceVerified": true,
+  "transactionHash": "0xa744857e582e702a025dd9e02182efba07512a90105e3d7e0b3b8610c0a37569",
+  "address": "0xB3dcFF996EB00E0b59b05D9748e75A7B6CD4B90e",
+  "blockNumber": 69678651,
+  "ens": {
+    "name": "watch-party-escrow.decentbusking.decentagency.eth",
+    "chainId": 1,
+    "coinType": 2147492101,
+    "addressRecordTransactionHash": "0x0e0add3dadb40cc55e71284e9174ed05711e3a69115aca38ae59fe0cd684958c"
+  }
+}
