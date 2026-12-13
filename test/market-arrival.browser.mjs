@@ -3,13 +3,15 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import { ethers, BASE, NFT_ABI, ESCROW_ABI } from '../js/supporter-mint.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const base = process.env.BASE_URL || 'http://127.0.0.1:8793/';
+const dvert = process.env.ARRIVAL_KIND === 'dvert';
+const title = dvert ? 'DVert fixture ad' : 'DecentCanopy Supporter v0.1.0';
 const metadata = JSON.parse(readFileSync(new URL('../releases/decenthead-v2.0.0/supporter-metadata.json', import.meta.url)));
 const image = readFileSync(new URL('../img/MetaMaskFox.png', import.meta.url));
 const nft = new ethers.Interface(NFT_ABI);
 const escrow = new ethers.Interface([...ESCROW_ABI, 'function nextListingId() view returns(uint256)']);
 const erc20 = new ethers.Interface(['function decimals() view returns(uint8)', 'function symbol() view returns(string)',
   'function balanceOf(address) view returns(uint256)', 'function allowance(address,address) view returns(uint256)']);
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   const errors = [];
@@ -44,7 +46,9 @@ try {
   await page.route('https://gateway.pinata.cloud/**', route => {
     const url = route.request().url();
     const token = url.endsWith('/arrival79') ? '79' : url.endsWith('/arrival75') ? '75' : null;
-    if (token) return route.fulfill({ json: { ...metadata, name: token === '79' ? 'DecentCanopy Supporter v0.1.0' : 'DecentBusking Supporter v1.2.0' } });
+    if (token) return route.fulfill({ json: dvert && token === '79'
+      ? { name: title, image: 'ipfs://fixture-art', animation_url: 'ipfs://fixture-video', isDevertAd: true }
+      : { ...metadata, name: token === '79' ? title : 'DecentBusking Supporter v1.2.0' } });
     return route.fulfill({ contentType: 'image/png', body: image });
   });
   let failedPrimarySymbol = false, fallbackReads = 0;
@@ -81,20 +85,21 @@ try {
   await page.route('https://mainnet.base.org/**', rpcRoute);
   await page.route('https://base-rpc.publicnode.com/**', rpcRoute);
   const url = new URL(base);
-  url.search = `supporters=1&chainId=8453&nftContract=${BASE.DNFT}&tokenId=79`;
+  url.search = dvert ? `chainId=8453&contract=${BASE.DNFT}&tokenId=79`
+    : `supporters=1&chainId=8453&nftContract=${BASE.DNFT}&tokenId=79`;
   let releaseRuntime;
   const runtimeGate = new Promise(resolve => { releaseRuntime = resolve; });
   await page.route('**/js/vendor/three-r128.min.js', async route => { await runtimeGate; await route.continue(); });
   const navigating = page.goto(url.href);
   await page.locator('#market-arrival-loading').waitFor();
-  assert.match(await page.locator('#market-arrival-loading').innerText(), /Loading your Supporter DNFT/);
+  assert.ok((await page.locator('#market-arrival-loading').innerText()).includes(dvert ? 'Loading your DNFT' : 'Loading your Supporter DNFT'));
   assert.equal(await page.locator('#nft-detail-modal').count(), 0);
   assert.deepEqual(await page.evaluate(() => window.walletRequests), []);
   releaseRuntime();
   await navigating;
   await page.locator('#nft-detail-modal').waitFor();
   assert.equal(await page.locator('#market-arrival-loading').count(), 0, 'loading hands off to exact NFT');
-  assert.match(await page.locator('#nft-detail-modal').innerText(), /DecentCanopy Supporter v0.1.0/);
+  assert.ok((await page.locator('#nft-detail-modal').innerText()).includes(title));
   assert.match(await page.locator('#nft-detail-modal').innerText(), /10 USDC/);
   assert.equal(await page.locator('#market-catalog .market-catalog-items > button').count(), 2);
   assert.equal(await page.evaluate(() => document.querySelector('decent-canvas')._selectedEdition), '79');
@@ -137,7 +142,7 @@ try {
   assert.equal(await headerWallet.getAttribute('data-purchase-needed'), null);
   assert.equal(await card.evaluate(e => e.classList.contains('market-wallet-needed')), false);
   await page.waitForFunction(width => document.querySelector('#nft-detail-modal').getBoundingClientRect().width > width, disconnectedWidth);
-  assert.match(await card.innerText(), /DecentCanopy Supporter/);
+  assert.ok((await card.innerText()).includes(title));
   assert.equal(await card.getByRole('button', { name: 'Buy one · 10 USDC', exact: true }).isEnabled(), true);
   assert.equal(await page.evaluate(() => window.walletRequests.some(r => r.name !== 'B')), false);
   assert.equal(await page.evaluate(() => window.walletRequests.some(r => /sendTransaction|sign/i.test(r.method))), false);
@@ -155,7 +160,8 @@ try {
   await page.locator('#nft-detail-close').click();
   await page.waitForFunction(() => !document.getElementById('nft-detail-modal'));
   assert.equal(await page.locator('#market-catalog').isVisible(), true);
-  assert.match(await page.locator('#market-catalog').innerText(), /DecentCanopy.*10 USDC/s);
+  assert.ok((await page.locator('#market-catalog').innerText()).includes(title));
+  assert.match(await page.locator('#market-catalog').innerText(), /10 USDC/);
   assert.match(await page.locator('#market-catalog').innerText(), /DecentBusking.*100 USDC/s);
   await page.evaluate(() => window.DecentHead.getWallet().forget());
   assert.equal(await headerWallet.getAttribute('data-purchase-needed'), '');
@@ -174,8 +180,8 @@ try {
   await page.goto(url.href + '&tokenId=78');
   await page.locator('#market-arrival-error').waitFor();
   assert.equal(await page.locator('#market-arrival-loading').count(), 0);
-  assert.match(await page.locator('#market-arrival-error').innerText(), /Exactly one tokenId/);
+  assert.match(await page.locator('#market-arrival-error').innerText(), dvert ? /valid Base edition/ : /Exactly one tokenId/);
   assert.deepEqual(await page.evaluate(() => window.walletRequests), []);
   assert.deepEqual(errors, []);
-  console.log('PASS: smaller dim nonmodal panels, accessible spotlighted header fox, no redundant Connect button; first Buy connects chosen wallet only, second Buy enters live purchase checks, rejection/retry and selection preserved; header connection retains catalog; 1440/390/320px. No transaction/signing.');
+  console.log(`PASS: ${dvert ? 'DVert' : 'Supporter'} arrival, exact token and price, chosen-wallet checkout guards, rejection/retry, missing/duplicate token handling, 1440/390/320px. No transaction/signing.`);
 } finally { await browser.close(); }

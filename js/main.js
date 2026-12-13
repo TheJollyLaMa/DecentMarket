@@ -7,7 +7,7 @@ import { showPublicReleases } from './market-releases.mjs';
 import { loadMarketListings } from './market-listings.mjs';
 import { loadModeration, visibleMarketProducts } from './market-moderation.mjs';
 import { openCollectibleCard, openMarketCatalog } from './market-card.mjs';
-import { parseMarketArrival, arrivalProduct } from './market-arrival.mjs';
+import { parseMarketArrival, arrivalProduct } from './market-arrival.mjs?v=20261213-dvert';
 import { dnftCategory } from './market-filters.mjs';
 import { openMarketDialog } from './market-dialog.mjs';
 let arrival, arrivalHandled = false;
@@ -16,11 +16,11 @@ try { arrival = parseMarketArrival(location.search); }
 catch (error) {
   arrivalLoading({ done: true });
   console.error('[Market arrival]', error);
-  const { body } = openMarketDialog('market-arrival-error', 'Supporter link unavailable');
+  const { body } = openMarketDialog('market-arrival-error', 'Token link unavailable');
   const status = document.createElement('p');
   status.setAttribute('role', 'alert'); status.textContent = error.message; body.append(status);
 }
-if (arrival) arrivalLoading({ ready: true, text: 'Connecting to Base to verify your Supporter edition…' });
+if (arrival) arrivalLoading({ ready: true, text: 'Connecting to Base to verify your edition…' });
 const header = document.querySelector('decent-header');
 new ResizeObserver(() => {
   document.documentElement.style.setProperty('--market-header-height', `${header.getBoundingClientRect().height}px`);
@@ -51,23 +51,24 @@ async function refreshListings() {
     if (arrival && !arrivalHandled) {
       arrivalHandled = true;
       arrivalLoading({ done: true });
-      const supporters = visibleMarketProducts(result.products).filter(product => dnftCategory(product.metadata) === 'supporter');
-      openMarketCatalog(supporters, { supporters: true });
-      const product = arrivalProduct(supporters, arrival);
+      const supporters = arrival.supporters !== false;
+      const products = visibleMarketProducts(result.products).filter(product => !supporters || dnftCategory(product.metadata) === 'supporter');
+      openMarketCatalog(products, { supporters });
+      const product = arrivalProduct(products, arrival);
       if (product) {
         document.dispatchEvent(new CustomEvent('gallery:fly-to', { detail: { tokenId: arrival.tokenId } }));
         openCollectibleCard(product);
       }
       else {
         const status = document.createElement('p'); status.setAttribute('role', 'status');
-        status.textContent = 'The linked Supporter edition is unavailable in the current public listing read. Browse the other observed Supporter editions or refresh; no replacement token selected.';
+        status.textContent = 'The linked edition is unavailable in the current public listing read. Browse the other observed editions or refresh; no replacement token selected.';
         document.querySelector('#market-catalog .market-dialog-body').prepend(status);
       }
     }
     document.dispatchEvent(new CustomEvent('market:gallery-status', { detail: { error: result.errors.join(' · '), loading: false } }));
     for (const error of result.errors) console.error('[Market listing]', error);
   } catch (error) {
-    if (arrival && !arrivalHandled) arrivalLoading({ error: `Could not verify your Supporter edition: ${error.message}` });
+    if (arrival && !arrivalHandled) arrivalLoading({ error: `Could not verify your edition: ${error.message}` });
     listingStatus(`Base listings unavailable: ${error.message}. Refresh in the filters to retry.`);
     console.error('[Market listings]', error);
     document.dispatchEvent(new CustomEvent('market:gallery-status', { detail: { error: `Base listings unavailable: ${error.message}. Refresh to retry.`, loading: false } }));

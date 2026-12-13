@@ -20,3 +20,16 @@ test('malformed, duplicated, foreign-chain or foreign-collection arrivals fail e
 test('both 10 and 100-USDC Decent Series editions stay in the Supporter category', () => {
   for (const price of ['10 USDC', '100 USDC']) assert.equal(dnftCategory({ properties: { back_image: 'ipfs://art', repo: 'a/b', price } }), 'supporter');
 });
+test('Busking token links select the exact listed Base collection without a Supporter filter', () => {
+  const collection = `0x${'2'.repeat(40)}`;
+  const query = `?chainId=8453&contract=${collection}&tokenId=7`;
+  const selection = parseMarketArrival(query);
+  assert.deepEqual(selection, { tokenId: '7', nftContract: collection, supporters: false });
+  const ad = { nftContract: collection, tokenId: '7', metadata: { isDevertAd: true } };
+  assert.equal(arrivalProduct([{ ...ad, nftContract: BASE.DNFT }, ad], selection), ad);
+  assert.equal(arrivalProduct([], selection), null);
+  for (const invalid of [query + '&contract=' + collection, query.replace('8453', '1'),
+    query.replace('tokenId=7', 'tokenId=-1'), query.replace(collection, `0x${'0'.repeat(40)}`)]) {
+    assert.throws(() => parseMarketArrival(invalid), /valid Base/);
+  }
+});
