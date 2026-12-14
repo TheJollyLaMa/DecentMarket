@@ -45,7 +45,7 @@ export function openCollectibleCard(product) {
   };
   offers.append(refresh);
   for (const listing of listings) {
-    offers.append(element('h3', `Listing #${listing.id} · ${listing.available} editions`));
+    offers.append(element('h3', `${listing.pool ? 'Collaboration sale' : `Listing #${listing.id}`} · ${listing.available} editions`));
     offers.append(element('p', listing.status));
     for (const price of listingPrices(listing)) {
       const button = element('button', `Buy one · ${price.label}`);

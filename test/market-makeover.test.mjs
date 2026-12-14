@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BASE, ethers, validateRelease } from '../js/supporter-mint.mjs';
-import { assetKey, listingPrices, listingTerms, readFundedListings, executeMarketPurchase, MARKET_ESCROW_ABI, parseMarketPurchase, parseSupporterPrice } from '../js/market-listings.mjs';
+import { assetKey, listingPrices, listingTerms, readFundedListings, executeMarketPurchase, MARKET_ESCROW_ABI, parseMarketPurchase, parseSupporterPrice,
+  readPooledSales, mergePooledSales, executePooledPurchase, POOLED_SALE, POOLED_SALE_ABI } from '../js/market-listings.mjs';
 import { validateModeration, moderationKey, isMarketAdmin, ADMIN } from '../js/market-moderation.mjs';
 import { coinCaption, starPoints } from '../js/market-coin.mjs';
 import { COIN_RADIUS, SPIRAL_RADIUS, timelinePosition, viewingDistance, nearbyFlipKeys, advanceStarDepth } from '../js/market-flight.mjs';
@@ -266,4 +267,39 @@ test('published hide policy applies to everyone; local preview applies only to t
       if (value === undefined) delete globalThis[key]; else globalThis[key] = value;
     }
   }
+});
+
+test('an open collaboration sale is offered from its own pool, bought one edition at the checked price, and hidden when unsafe', async () => {
+  const BUSKING = '0x64D5aDc50E5513975EfF7e9ba366B7eE58586fa3', SPLIT = `0x${'5'.repeat(40)}`, BUYER = `0x${'6'.repeat(40)}`;
+  const sale = (overrides = {}) => ({ collection: BUSKING, tokenId: 250n, payToken: BASE.USDC, unitPrice: 10000000n, remaining: 4444n,
+    proceeds: SPLIT, open: true, ...overrides });
+  const reads = (rows, { paused = false, stock = 4444n } = {}) => ({
+    sale: { saleCount: async () => BigInt(rows.length), paused: async () => paused, getSale: async id => rows[Number(id)] },
+    nftFor: () => ({ uri: async () => 'ipfs://ad', balanceOf: async holder => holder === POOLED_SALE ? stock : 0n }),
+    tokenFor: () => ({ decimals: async () => 6n, symbol: async () => 'USDC' }), blockTag: 9, fetchMetadata: async () => ({ name: 'Canopy invite' }) });
+  const pooled = await readPooledSales(reads([sale({ open: false }), sale(), sale({ tokenId: 70n, collection: BASE.DNFT, remaining: 5n })]));
+  assert.deepEqual(pooled.listings.map(l => [l.id, l.tokenId, l.purchasable, l.available]), [['pool-2', '70', true, 5n], ['pool-1', '250', true, 4444n]]);
+  assert.equal(listingPrices(pooled.listings[1])[0].label, '10 USDC');
+  const merged = mergePooledSales(await readFundedListings(fixture()), pooled);
+  assert.deepEqual(merged.products.map(p => [assetKey(p), p.listings.map(l => l.id)]),
+    [['70', ['0', 'pool-2']], [`${BUSKING.toLowerCase()}:250`, ['pool-1']]], 'a token listed both ways shows both offers on one card');
+  assert.equal((await readPooledSales(reads([sale()], { paused: true }))).listings[0].purchasable, false);
+  assert.equal((await readPooledSales(reads([sale()], { stock: 4443n }))).listings[0].purchasable, false);
+
+  const listing = pooled.listings[1], iface = new ethers.Interface(POOLED_SALE_ABI), sent = [];
+  let live = sale(), allowance = 0n;
+  const run = () => executePooledPurchase({ listing, account: BUYER, assertSession: async () => {}, status: () => {},
+    provider: { getNetwork: async () => ({ chainId: 8453n }) },
+    nftFor: () => ({ balanceOf: async () => 4444n }),
+    tokenFor: () => ({ balanceOf: async () => 10000000n, allowance: async () => allowance,
+      approve: async (spender, amount) => { sent.push(['approve', spender, amount]); allowance = amount; return { wait: async () => ({ status: 1 }) }; } }),
+    sale: { interface: iface, getSale: async () => live, paused: async () => false,
+      buy: async (id, quantity, max) => { sent.push(['buy', id, quantity, max]);
+        const log = iface.encodeEventLog(iface.getEvent('Purchased'), [1, BUYER, 1, 10000000]);
+        return { hash: '0xbuy', wait: async () => ({ status: 1, logs: [{ address: POOLED_SALE, topics: log.topics, data: log.data }] }) }; } } });
+  assert.equal(await run(), '0xbuy');
+  assert.deepEqual(sent, [['approve', POOLED_SALE, 10000000n], ['buy', '1', 1n, 10000000n]], 'approves exactly one edition and caps the price');
+  live = sale({ unitPrice: 12000000n });
+  await assert.rejects(run(), /Sale changed/, 'a changed price is never paid without a fresh review');
+  assert.equal(sent.length, 2);
 });

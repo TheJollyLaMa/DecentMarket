@@ -10,6 +10,15 @@ export const MARKET_ESCROW_ABI = [
   'function purchaseWithToken(uint256,uint256)',
   'event Purchased(uint256 indexed listingId,address indexed buyer,uint256 amount,address indexed paymentToken,uint256 totalPaid)',
 ];
+/** One shared primary sale per collaboration token (DecentPooledSale v0.1). Payments go to the collaborators' shared wallet. */
+export const POOLED_SALE = '0x01718253239f2C94913da8Ace63CbA0B64668791';
+export const POOLED_SALE_ABI = [
+  'function saleCount() view returns(uint256)',
+  'function paused() view returns(bool)',
+  'function getSale(uint256) view returns((address collection,uint256 tokenId,address payToken,uint256 unitPrice,uint256 remaining,address proceeds,bool open))',
+  'function buy(uint256 saleId,uint256 quantity,uint256 maxTotal)',
+  'event Purchased(uint256 indexed saleId,address indexed buyer,uint256 quantity,uint256 total)',
+];
 const NFT = ['function uri(uint256) view returns(string)', 'function balanceOf(address,uint256) view returns(uint256)'];
 const ERC20 = ['function decimals() view returns(uint8)', 'function symbol() view returns(string)',
   'function balanceOf(address) view returns(uint256)', 'function allowance(address,address) view returns(uint256)',
@@ -108,6 +117,52 @@ export async function readFundedListings({ escrow, nftFor, tokenFor, blockTag, f
   return { products: [...products.values()], errors, paused };
 }
 
+/** Open collaboration sales as listings shaped like escrow listings, so the same cards, prices and filters show them. */
+export async function readPooledSales({ sale, nftFor, tokenFor, blockTag, fetchMetadata }) {
+  const listings = [], errors = [], tokens = new Map();
+  const [count, paused] = await Promise.all([sale.saleCount({ blockTag }), sale.paused({ blockTag })]);
+  for (let id = Number(count) - 1; id >= 0; id--) {
+    try {
+      const raw = await sale.getSale(id, { blockTag });
+      if (!raw.open || raw.remaining === 0n) continue;
+      const nft = nftFor(raw.collection), address = raw.payToken.toLowerCase();
+      if (!tokens.has(address)) {
+        const token = tokenFor(raw.payToken);
+        const [decimals, symbol] = await Promise.all([token.decimals({ blockTag }), token.symbol({ blockTag })]);
+        if (Number(decimals) > 255 || typeof symbol !== 'string' || !symbol.trim() || symbol.length > 32) throw new Error('Invalid payment-token metadata');
+        tokens.set(address, { decimals: Number(decimals), symbol });
+      }
+      const stock = await nft.balanceOf(POOLED_SALE, raw.tokenId, { blockTag });
+      const listing = { id: `pool-${id}`, pool: true, saleId: String(id), nftContract: raw.collection, tokenId: String(raw.tokenId),
+        priceETH: 0n, priceToken: raw.payToken, priceAmount: raw.unitPrice, available: raw.remaining, proceeds: raw.proceeds,
+        note: 'Collaboration sale', tokenInfo: tokens.get(address) };
+      listing.purchasable = !paused && stock >= raw.remaining;
+      listing.status = paused ? 'Sale paused' : stock < raw.remaining ? 'Sale stock is not fully held; not offered'
+        : 'Ready to purchase · the collaborators share the proceeds';
+      try { listing.metadata = await fetchMetadata((await nft.uri(listing.tokenId, { blockTag })).replace(/\{id\}/g, BigInt(listing.tokenId).toString(16).padStart(64, '0'))); }
+      catch (error) {
+        errors.push(`Collaboration sale ${id} artwork/metadata unavailable: ${error.message}`);
+        listing.metadata = { name: `DNFT #${listing.tokenId}`, description: 'Metadata unavailable. Inspect the contract and token before buying.' };
+      }
+      listing.stock = stock;
+      listings.push(listing);
+    } catch (error) { errors.push(`Collaboration sale ${id} could not be verified: ${error.message}`); }
+  }
+  return { listings, errors };
+}
+
+/** Adds collaboration sales to the escrow products; a token listed both ways shows both offers on one card. */
+export function mergePooledSales(result, pooled) {
+  const products = new Map(result.products.map(product => [assetKey(product), product]));
+  for (const { metadata, stock, ...listing } of pooled.listings) {
+    const key = assetKey(listing);
+    if (!products.has(key)) products.set(key, { tokenId: listing.tokenId, nftContract: listing.nftContract, metadata,
+      escrowStock: stock.toString(), blockNumber: Number(listing.tokenId), listings: [] });
+    products.get(key).listings.push({ ...listing, metadata });
+  }
+  return { ...result, products: [...products.values()], errors: [...result.errors, ...pooled.errors] };
+}
+
 export async function loadMarketListings({ onProgress = () => {} } = {}) {
   let partial;
   const failures = [];
@@ -116,12 +171,10 @@ export async function loadMarketListings({ onProgress = () => {} } = {}) {
     try {
       if ((await provider.getNetwork()).chainId !== 8453n) throw new Error('Marketplace RPC is not Base');
       const blockTag = await provider.getBlockNumber();
-      const result = await readFundedListings({
-        escrow: new ethers.Contract(BASE.ESCROW, MARKET_ESCROW_ABI, provider),
+      const reads = {
         nftFor: address => new ethers.Contract(address, NFT, provider),
         tokenFor: address => new ethers.Contract(address, ERC20, provider),
         blockTag,
-        onProgress,
         fetchMetadata: async uri => {
           const url = resolveMarketAsset(uri);
           if (!url) throw new Error('Missing metadata URL');
@@ -131,7 +184,11 @@ export async function loadMarketListings({ onProgress = () => {} } = {}) {
           if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid metadata');
           return value;
         },
-      });
+      };
+      const escrowed = await readFundedListings({ ...reads, onProgress,
+        escrow: new ethers.Contract(BASE.ESCROW, MARKET_ESCROW_ABI, provider) });
+      const result = mergePooledSales(escrowed, await readPooledSales({ ...reads,
+        sale: new ethers.Contract(POOLED_SALE, POOLED_SALE_ABI, provider) }));
       if (!result.errors.some(error => error.includes('could not be verified'))) return result;
       partial = result;
       console.error('[Market listing RPC verification]', rpc, result.errors.join(' · '));
@@ -142,6 +199,44 @@ export async function loadMarketListings({ onProgress = () => {} } = {}) {
   }
   if (partial) return { ...partial, errors: [...partial.errors, ...failures] };
   throw new Error(`Base listing verification unavailable: ${failures.join(' · ')}`);
+}
+
+/** Buys one edition from a collaboration sale: exact approval, a price ceiling, and a receipt check. */
+export async function executePooledPurchase({ listing, provider, sale, tokenFor, nftFor, account, assertSession, status }) {
+  if (!listing.purchasable) throw new Error('This sale is not verified for purchase');
+  const price = listing.priceAmount;
+  const verify = async () => {
+    await assertSession();
+    if ((await provider.getNetwork()).chainId !== 8453n) throw new Error('Switch to Base before buying');
+    const [raw, paused, stock] = await Promise.all([sale.getSale(listing.saleId), sale.paused(),
+      nftFor(listing.nftContract).balanceOf(POOLED_SALE, listing.tokenId)]);
+    if (!raw.open || raw.remaining < 1n || paused || stock < raw.remaining || raw.unitPrice !== price ||
+      !same(raw.payToken, listing.priceToken) || !same(raw.collection, listing.nftContract) || raw.tokenId !== BigInt(listing.tokenId) ||
+      !same(raw.proceeds, listing.proceeds)) throw new Error('Sale changed, sold out or paused. Refresh and review it again.');
+    await assertSession();
+  };
+  status('Checking current price and stock...');
+  await verify();
+  const token = tokenFor(listing.priceToken);
+  if (await token.balanceOf(account) < price) throw new Error('Insufficient payment-token balance');
+  if (await token.allowance(account, POOLED_SALE) < price) {
+    await assertSession();
+    status(`Approve exactly ${listingPrices(listing)[0].label} for this edition in your wallet.`);
+    const receipt = await (await token.approve(POOLED_SALE, price, { chainId: 8453n })).wait();
+    if (receipt?.status !== 1) throw new Error('Payment-token approval did not confirm');
+  }
+  await verify();
+  status('Confirm purchase of one edition in your wallet...');
+  const tx = await sale.buy(listing.saleId, 1n, price, { chainId: 8453n });
+  status('Purchase submitted. Waiting for confirmation; do not submit again...');
+  const receipt = await tx.wait();
+  if (receipt?.status !== 1) throw new Error(`Purchase not confirmed. Check ${tx.hash} before retrying.`);
+  const event = receipt.logs.filter(log => same(log.address, POOLED_SALE)).map(log => {
+    try { return sale.interface.parseLog(log); } catch { return null; }
+  }).find(event => event?.name === 'Purchased' && event.args.saleId === BigInt(listing.saleId) &&
+    same(event.args.buyer, account) && event.args.quantity === 1n && event.args.total === price);
+  if (!event) throw new Error(`Receipt lacks the expected purchase event. Inspect ${tx.hash}; do not retry blindly.`);
+  return tx.hash;
 }
 
 export async function executeMarketPurchase({ listing, method, provider, escrow, tokenFor, nftFor, account, assertSession, status }) {
@@ -206,6 +301,10 @@ export async function purchaseMarketListing(listing, method, status) {
     if (!state.connected || session.rawProvider !== rawProvider || !same(state.address, account) ||
       !same(accounts[0], account) || BigInt(chain) !== 8453n) throw new Error('Wallet account or chain changed. Review again.');
   };
+  if (listing.pool) return executePooledPurchase({ listing, provider, account, assertSession, status,
+    sale: new ethers.Contract(POOLED_SALE, POOLED_SALE_ABI, signer),
+    tokenFor: address => new ethers.Contract(address, ERC20, signer),
+    nftFor: address => new ethers.Contract(address, NFT, provider) });
   return executeMarketPurchase({ listing, method, provider, account, assertSession, status,
     escrow: new ethers.Contract(BASE.ESCROW, MARKET_ESCROW_ABI, signer),
     tokenFor: address => new ethers.Contract(address, ERC20, signer),
