@@ -22,6 +22,8 @@ Single source of truth for all on-chain deployments of DecentMarket smart contra
 | Base Mainnet | DecentSongSplitWalletFactory | v0.1 | `0x05D1151d75b4369343f983F5F0233bdcEc5ba84A` | `abis/DecentSongSplitWalletFactory_v0.1.json` | [Sourcify exact match](https://repo.sourcify.dev/8453/0x05D1151d75b4369343f983F5F0233bdcEc5ba84A) |
 | Base Mainnet | CreatorSupporterMinter (v0.2 sidecar) | v0.1 | `0x3E62Ef3E204799fFD658B37b32Ff8A359c0AF4aD` | inline in `js/` clients | [BaseScan verified source](https://basescan.org/address/0x3E62Ef3E204799fFD658B37b32Ff8A359c0AF4aD#code) |
 | Base Mainnet | DecentSupporterListings | v0.1 | `0x77a4D39E1926dB9870De6172aB8079c2CfA68946` | inline in `js/` clients | [BaseScan verified source](https://basescan.org/address/0x77a4D39E1926dB9870De6172aB8079c2CfA68946#code) |
+| Base Mainnet | DecentPooledSale (per-sale pooled DVert editions, #102) | v0.1 | `0x01718253239f2C94913da8Ace63CbA0B64668791` | `abis/DecentPooledSale_v0.1.json` | [BaseScan verified source](https://basescan.org/address/0x01718253239f2C94913da8Ace63CbA0B64668791#code) |
+| Base Mainnet | DecentCollabSplit (clone implementation; one clone per collaboration) | v0.1 | `0xA83BB2434d55d7992c68Cd6D91B51628c306e13F` | `abis/DecentCollabSplit_v0.1.json` | [BaseScan verified source](https://basescan.org/address/0xA83BB2434d55d7992c68Cd6D91B51628c306e13F#code) |
 
 Everything in the Decent ecosystem now runs on Base. Polygon and Optimism rows
 are retired legacy history only; they are not used and receive no new listings.

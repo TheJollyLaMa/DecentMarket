@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "chainId": 8453,
+  "admin": "0x807061DF657A7697c04045dA7d16D941861cAABc",
+  "terms": "Per-sale supply, pool size, price, pay token and collaborator shares; proceeds go to a DecentCollabSplit clone where each collaborator claims independently; administrator recovery on both contracts",
+  "sourceVerified": true,
+  "split": {
+    "contract": "DecentCollabSplit_v0_1",
+    "constructorArgs": [],
+    "deploymentDataHash": "0xc0366d836b31513d890fb5601284a2d807c3aca8b82a7e3683d8c31d651c5a8f",
+    "transactionHash": "0xc3427d0f1ac2a48149d31d4959b34431ce035434c2b415a747dab676f75c522a",
+    "address": "0xA83BB2434d55d7992c68Cd6D91B51628c306e13F",
+    "blockNumber": 70480720,
+    "sourceVerified": true
+  },
+  "sale": {
+    "contract": "DecentPooledSale_v0_1",
+    "constructorArgs": [
+      "0x807061DF657A7697c04045dA7d16D941861cAABc",
+      "0xA83BB2434d55d7992c68Cd6D91B51628c306e13F"
+    ],
+    "deploymentDataHash": "0xad28904f95d072a595cb8c910fe47a5d4e5f0c30a8f9d256043b770f0ac7238c",
+    "transactionHash": "0xc13e58b1506a7f13d38aed56cc6867f294ca042b4c041cd90042fe949dc41f70",
+    "address": "0x01718253239f2C94913da8Ace63CbA0B64668791",
+    "blockNumber": 70480811,
+    "sourceVerified": true
+  },
+  "deployedWith": "administrator wallet via MetaMask (no key on disk); verified with hardhat verify"
+}
