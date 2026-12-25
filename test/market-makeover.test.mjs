@@ -303,3 +303,85 @@ test('an open collaboration sale is offered from its own pool, bought one editio
   await assert.rejects(run(), /Sale changed/, 'a changed price is never paid without a fresh review');
   assert.equal(sent.length, 2);
 });
+
+const resale = await import('../js/supporter-resale.mjs');
+const STEWARD = ADMIN, ARTIST = '0x405Bb3Cdf23833bb27BAD6629b7cd4f01688235f', HOLDER = '0x1111111111111111111111111111111111111111';
+const ZERO = ethers.ZeroAddress;
+function resaleMarket({ allowed = [BASE.DNFT], verified = {}, paused = false } = {}) {
+  return { allowedCollection: async c => allowed.some(a => a.toLowerCase() === c.toLowerCase()), feesConfigured: async () => true,
+    paused: async () => paused, resaleFeeBps: async () => 500n, creatorSaleFeeBps: async () => 1000n,
+    creatorSource: async () => ZERO, verifiedCreator: async (c, id) => verified[`${c.toLowerCase()}:${id}`] || ZERO };
+}
+const royaltyNft = royalties => ({ royaltyInfo: async id => royalties[id] });
+
+test('resale terms mirror the listing contract: creator sale, capped resale, missing creator and royalty over the cap', async () => {
+  const listings = resaleMarket({ verified: { [`${BASE.DNFT.toLowerCase()}:70`]: STEWARD, [`${BASE.DNFT.toLowerCase()}:71`]: STEWARD } });
+  const nft = royaltyNft({ 70: [STEWARD, 500n], 71: [STEWARD, 1000n], 72: [STEWARD, 500n] });
+  const terms = (tokenId, seller) => resale.readResaleTerms({ listings, nft, sourceFor: () => null, collection: BASE.DNFT, tokenId, seller });
+  const sold = await terms(70, HOLDER);
+  assert.deepEqual([sold.eligible, sold.creatorSale, sold.feeBps, sold.royaltyBps], [true, false, 500n, 500n]);
+  assert.deepEqual(resale.resaleSplit(sold, 10_000_000n, 2n), { total: 20_000_000n, fee: 1_000_000n, royalty: 1_000_000n, proceeds: 18_000_000n });
+  const own = await terms(70, STEWARD);
+  assert.deepEqual([own.eligible, own.creatorSale, own.feeBps, own.royaltyBps], [true, true, 1000n, 0n]);
+  assert.equal((await terms(71, HOLDER)).eligible, false);
+  assert.equal((await terms(72, HOLDER)).reason, 'Resale for this token opens soon');
+  assert.equal((await resale.readResaleTerms({ listings: resaleMarket({ allowed: [] }), nft, sourceFor: () => null, collection: BASE.DNFT, tokenId: 70, seller: HOLDER })).eligible, false);
+});
+
+test('steward plan allows the collection, records missing creators, lowers only over-cap royalties and skips mismatches', async () => {
+  const V3 = BASE.DNFT_BUSKING, SPLIT = '0x56dc806791bD8b2970b6942115fBEdC444e81FC2';
+  const listings = resaleMarket({ verified: { [`${BASE.DNFT.toLowerCase()}:83`]: STEWARD } });
+  const nfts = { [BASE.DNFT.toLowerCase()]: royaltyNft({ 70: [STEWARD, 1000n], 83: [STEWARD, 500n], 85: [ARTIST, 500n] }),
+    [V3.toLowerCase()]: royaltyNft({ 250: [SPLIT, 1000n] }) };
+  const plan = await resale.stewardResalePlan({ listings, nftFor: c => nfts[c.toLowerCase()], sourceFor: () => null, tokens: [
+    { collection: BASE.DNFT, tokenId: '70', creator: STEWARD }, { collection: BASE.DNFT, tokenId: '83', creator: STEWARD },
+    { collection: BASE.DNFT, tokenId: '85', creator: STEWARD }, { collection: V3, tokenId: '250', creator: SPLIT }] });
+  const market = new ethers.Interface(resale.RESALE_ABI), nft = new ethers.Interface(resale.RESALE_NFT_ABI);
+  const decoded = plan.calls.map(c => {
+    const parsed = (c.to.toLowerCase() === resale.SUPPORTER_LISTINGS.toLowerCase() ? market : nft).parseTransaction({ data: c.data });
+    return `${c.to.slice(0, 6)} ${parsed.name}(${parsed.args.map(String).join(',')})`;
+  });
+  assert.deepEqual(decoded, [
+    `0x77a4 setVerifiedCreator(${BASE.DNFT},70,${STEWARD})`, `${BASE.DNFT.slice(0, 6)} setTokenRoyalty(70,${STEWARD},500)`,
+    `0x77a4 setCollectionAllowed(${V3},true)`, `0x77a4 setVerifiedCreator(${V3},250,${SPLIT})`, `${V3.slice(0, 6)} setTokenRoyalty(250,${SPLIT},500)`]);
+  assert.equal(plan.notes.length, 1);
+  assert.match(plan.notes[0], /#85/);
+});
+
+test('seller listings show only active USDC offers and mark unquotable ones as not purchasable', async () => {
+  const rows = [
+    { active: true, quantity: 3n, payToken: BASE.USDC, seller: HOLDER, creator: STEWARD, collection: BASE.DNFT, tokenId: 70n, unitPrice: 12_000_000n },
+    { active: false, quantity: 1n, payToken: BASE.USDC, seller: HOLDER, creator: STEWARD, collection: BASE.DNFT, tokenId: 71n, unitPrice: 1n },
+    { active: true, quantity: 1n, payToken: ZERO, seller: HOLDER, creator: STEWARD, collection: BASE.DNFT, tokenId: 72n, unitPrice: 1n },
+    { active: true, quantity: 2n, payToken: BASE.USDC, seller: STEWARD, creator: STEWARD, collection: BASE.DNFT, tokenId: 73n, unitPrice: 10_000_000n }];
+  const listings = { nextListingId: async () => BigInt(rows.length), paused: async () => false, getListing: async id => rows[id],
+    quote: async id => { if (id === 3) throw new Error('RoyaltyChanged'); return [0n]; } };
+  const { listings: offers, errors } = await resale.readResaleListings({ listings, nftFor: () => ({ uri: async () => 'ipfs://m/{id}' }),
+    fetchMetadata: async () => ({ name: 'Supporter' }) });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(offers.map(o => [o.id, o.purchasable, o.fromCreator, o.available]), [['resale-3', false, true, 2n], ['resale-0', true, false, 3n]]);
+  const merged = mergePooledSales({ products: [{ tokenId: '70', nftContract: BASE.DNFT, listings: [{ id: '4' }] }], errors: [] }, { listings: offers, errors });
+  assert.deepEqual(merged.products.find(p => p.tokenId === '70').listings.map(l => l.id), ['4', 'resale-0']);
+});
+
+test('wallet calls go out as atomic batches of ten on smart accounts and one by one elsewhere, stopping on failure', async () => {
+  const calls = Array.from({ length: 12 }, (_, i) => ({ to: STEWARD, value: '0x0', data: `0x0${i % 10}` }));
+  const wallet = ({ atomic, failHash }) => {
+    const sent = [];
+    return { sent, request: async ({ method, params }) => {
+      if (method === 'eth_accounts') return [STEWARD];
+      if (method === 'eth_chainId') return '0x2105';
+      if (method === 'wallet_getCapabilities') { if (!atomic) throw new Error('unsupported'); return { '0x2105': { atomic: { status: 'supported' } } }; }
+      if (method === 'wallet_sendCalls') { sent.push(params[0].calls.length); return { id: `b${sent.length}` }; }
+      if (method === 'wallet_getCallsStatus') return { status: 200, receipts: [{ status: '0x1' }] };
+      if (method === 'eth_sendTransaction') { sent.push(params[0].data); return `0x${sent.length}`; }
+      if (method === 'eth_getTransactionReceipt') return { status: params[0] === failHash ? '0x0' : '0x1' };
+    } };
+  };
+  const smart = wallet({ atomic: true });
+  await resale.sendWalletCalls({ raw: smart, from: STEWARD, calls, sleep: async () => {} });
+  assert.deepEqual(smart.sent, [10, 2]);
+  const plain = wallet({ atomic: false, failHash: '0x2' });
+  await assert.rejects(resale.sendWalletCalls({ raw: plain, from: STEWARD, calls: calls.slice(0, 3), sleep: async () => {} }), /turned down/);
+  assert.equal(plain.sent.length, 2);
+});

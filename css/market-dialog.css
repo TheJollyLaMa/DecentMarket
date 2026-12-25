@@ -48,3 +48,11 @@
   .market-dialog-body { padding:16px; }
 }
 @media(prefers-reduced-motion:reduce) { .market-card-flip { animation:none; } }
+.market-wallet-badge { display:inline-flex; align-items:center; gap:1px; font-family:ui-monospace,monospace; color:#99ffe0; }
+.market-wallet-badge img { width:14px; height:14px; }
+.market-resale { margin:18px 0; padding:12px 14px; border:1px solid #99ffe044; border-radius:14px; background:#0b232955; }
+.market-resale-row { padding:10px 0; border-top:1px solid #99ffe022; }
+.market-resale-form { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; }
+.market-resale-form input { width:7em; padding:8px; background:#06161a; color:#effff9; border:1px solid #99ffe066; border-radius:8px; font:inherit; }
+.market-resale-form input[type=number] { width:4.5em; }
+.market-resale-preview { font-size:.9em; color:#cfeee6; }

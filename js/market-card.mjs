@@ -5,6 +5,7 @@ import { element, externalLink, openMarketDialog } from './market-dialog.mjs';
 import { assetKey, listingPrices, loadMarketListings, purchaseMarketListing } from './market-listings.mjs';
 import { visibleMarketProducts } from './market-moderation.mjs';
 import { dnftCategory } from './market-filters.mjs';
+import { walletBadge } from './supporter-resale.mjs';
 import { connectPurchaseWallet, purchaseWalletReady, trackPurchaseWallet } from './market-wallet-controls.mjs';
 
 const addLink = (root, label, url) => { const link = externalLink(label, url); if (link) root.append(link); };
@@ -45,7 +46,9 @@ export function openCollectibleCard(product) {
   };
   offers.append(refresh);
   for (const listing of listings) {
-    offers.append(element('h3', `${listing.pool ? 'Collaboration sale' : `Listing #${listing.id}`} · ${listing.available} editions`));
+    const heading = element('h3', `${listing.pool ? 'Collaboration sale' : listing.resale ? (listing.fromCreator ? 'From the creator' : 'Resale') : `Listing #${listing.id}`} · ${listing.available} editions`);
+    if (listing.resale && !listing.fromCreator) heading.append(' · sold by ', walletBadge(listing.seller));
+    offers.append(heading);
     offers.append(element('p', listing.status));
     for (const price of listingPrices(listing)) {
       const button = element('button', `Buy one · ${price.label}`);

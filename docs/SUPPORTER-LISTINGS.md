@@ -67,6 +67,26 @@ the Sell and Buy previews.
 `EmergencyReturnFailed`, `StrayERC1155Recovered`, `StrayFundsRecovered`.
 `sellerListingIds(seller)` lists a wallet's listings without an indexer.
 
+## Market UI
+
+[`js/supporter-resale.mjs`](../js/supporter-resale.mjs) reads and acts on this contract;
+[`js/supporter-resale-ui.mjs`](../js/supporter-resale-ui.mjs) renders it.
+
+- **Buy.** Active USDC seller listings join each token's card next to escrow and collaboration offers
+  ("From the creator" or "Resale · sold by 0x1234…abcd"). Buying re-reads the listing, approves exactly its price,
+  caps the total and checks the `Purchased` event.
+- **Sell yours** (profile portal ☥). Lists every catalog token the connected wallet holds. One press lists
+  editions at a USDC price, adding `setApprovalForAll` only the first time. The preview shows the buyer price,
+  creator royalty, Agency fee and seller proceeds. The same panel shows the wallet's listings (change price,
+  delist) and collects owed USDC (`withdraw`).
+- **Open resale** (steward portal). One press sends the owner setup for every Agency Supporter token, where the
+  royalty goes to the steward, and every collaboration sale token, where the royalty goes to its shared wallet:
+  `setCollectionAllowed`, `setVerifiedCreator` when no creator is recorded, and `setTokenRoyalty` down to
+  10% minus the resale fee when the royalty is above that cap. Tokens whose royalty receiver or recorded creator
+  differs from the reviewed one are reported, not changed.
+- Smart accounts (EIP-7702 MetaMask) get atomic `wallet_sendCalls` batches of 10. Other wallets confirm each
+  call.
+
 ## Validation
 
 ```bash
