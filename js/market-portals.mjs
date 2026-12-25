@@ -1,10 +1,12 @@
 import { element, externalLink, openMarketDialog } from './market-dialog.mjs';
 import { ADMIN, isMarketAdmin, moderationKey, moderationState, previewHidden, clearModerationPreview } from './market-moderation.mjs';
 import { loadEthers } from '../vendor/decent-head/2.0.0/js/wallet.js';
+import { renderResaleDesk, renderStewardResale } from './supporter-resale-ui.mjs';
 
 const link = (root, label, url) => { const node = externalLink(label, url); if (node) root.append(node); };
 export function openProfilePortal() {
   const { dialog, body } = openMarketDialog('market-profile', 'Your Decent portal');
+  let desk;
   const render = () => {
     const wallet = globalThis.DecentHead.getWallet(), state = wallet.snapshot();
     body.replaceChildren(element('p', '✦ Your name, your constellation. ✦', 'market-magic'));
@@ -15,6 +17,8 @@ export function openProfilePortal() {
     }
     body.append(element('p', state.address, 'market-address'));
     link(body, 'Your Base collectibles and transfer history ↗', `https://basescan.org/tokenholdings?a=${state.address}`);
+    if (desk?.address !== state.address) desk = { address: state.address, node: renderResaleDesk(element('div'), state.address) };
+    body.append(desk.node);
     if (state.ensStatus === 'loading' || state.ensStatus === 'idle') {
       body.append(element('p', 'Following the stars to your Ethereum primary name…')); return;
     }
@@ -86,6 +90,7 @@ export function openAdminPortal() {
     if (!isMarketAdmin()) {
       body.append(element('p', `Connect ${ADMIN} on Base to open steward controls. UI gating is not contract authorization.`)); return;
     }
+    renderStewardResale(body);
     const state = moderationState();
     if (state.failure) body.append(element('p', `Display policy warning: ${state.failure}`));
     body.append(element('p', 'Hide/show below is a local admin preview only. Export the policy for review and publish it through the repository to affect everyone. It does not delist, burn or transfer any NFT.'));

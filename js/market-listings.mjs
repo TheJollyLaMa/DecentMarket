@@ -1,6 +1,7 @@
 import { ethers, BASE } from './supporter-mint.mjs';
 import { publicMarketProvider, resolveMarketAsset } from './market-gallery.mjs';
 import { marketBrowserProvider } from './market-wallet.mjs';
+import { RESALE_ABI, SUPPORTER_LISTINGS, executeResalePurchase, readResaleListings } from './supporter-resale.mjs';
 
 export const MARKET_ESCROW_ABI = [
   'function nextListingId() view returns(uint256)',
@@ -151,7 +152,7 @@ export async function readPooledSales({ sale, nftFor, tokenFor, blockTag, fetchM
   return { listings, errors };
 }
 
-/** Adds collaboration sales to the escrow products; a token listed both ways shows both offers on one card. */
+/** Adds collaboration sales or seller listings to the escrow products; a token offered several ways shows every offer on one card. */
 export function mergePooledSales(result, pooled) {
   const products = new Map(result.products.map(product => [assetKey(product), product]));
   for (const { metadata, stock, ...listing } of pooled.listings) {
@@ -187,8 +188,11 @@ export async function loadMarketListings({ onProgress = () => {} } = {}) {
       };
       const escrowed = await readFundedListings({ ...reads, onProgress,
         escrow: new ethers.Contract(BASE.ESCROW, MARKET_ESCROW_ABI, provider) });
-      const result = mergePooledSales(escrowed, await readPooledSales({ ...reads,
+      const pooled = mergePooledSales(escrowed, await readPooledSales({ ...reads,
         sale: new ethers.Contract(POOLED_SALE, POOLED_SALE_ABI, provider) }));
+      const result = mergePooledSales(pooled, await readResaleListings({ ...reads,
+        listings: new ethers.Contract(SUPPORTER_LISTINGS, RESALE_ABI, provider) })
+        .catch(error => ({ listings: [], errors: [`DecentMarket seller listings unavailable: ${error.message}`] })));
       if (!result.errors.some(error => error.includes('could not be verified'))) return result;
       partial = result;
       console.error('[Market listing RPC verification]', rpc, result.errors.join(' · '));
@@ -301,6 +305,9 @@ export async function purchaseMarketListing(listing, method, status) {
     if (!state.connected || session.rawProvider !== rawProvider || !same(state.address, account) ||
       !same(accounts[0], account) || BigInt(chain) !== 8453n) throw new Error('Wallet account or chain changed. Review again.');
   };
+  if (listing.resale) return executeResalePurchase({ listing, provider, account, assertSession, status,
+    listings: new ethers.Contract(SUPPORTER_LISTINGS, RESALE_ABI, signer),
+    tokenFor: address => new ethers.Contract(address, ERC20, signer) });
   if (listing.pool) return executePooledPurchase({ listing, provider, account, assertSession, status,
     sale: new ethers.Contract(POOLED_SALE, POOLED_SALE_ABI, signer),
     tokenFor: address => new ethers.Contract(address, ERC20, signer),
