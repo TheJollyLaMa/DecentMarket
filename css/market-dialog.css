@@ -33,6 +33,11 @@
 .market-card-art::after { content:'✦   ·   ✧   ·   ✦'; display:block; color:#c5afff; font-size:24px; }
 .market-offers { margin:18px 0; padding:14px; border:1px solid #7af0c655; border-radius:14px; background:#07362d55; }
 .market-token-label { font-size:13px; color:#b9cfe0; }
+.market-owned { display:inline-block; width:max-content; margin:4px 0 8px; padding:3px 12px; border-radius:999px; background:#ffe36b;
+  color:#173520; font:700 14px/1.4 system-ui,sans-serif; }
+.market-owned:not([data-state=owned]) { background:transparent; color:#c2d9de; border:1px solid #c2d9de66; font-weight:400; }
+.market-owned[hidden] { display:none; }
+.market-catalog-items .market-owned { display:inline-block; margin:4px 0 2px; padding:1px 10px; font-size:12px; }
 .market-magic { text-align:center; font-size:20px; color:#d2c1ff; text-shadow:0 0 22px #af8aff; }
 .market-avatar { width:112px; height:112px; object-fit:cover; border-radius:50%; border:2px solid #7af0c6; }
 .market-address { font-size:13px; color:#a4e9d7; }

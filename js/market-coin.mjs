@@ -29,6 +29,21 @@ export function starPoints(radius = COIN_RADIUS) {
   });
 }
 
+/** A gold disc in the star's top point with how many editions the connected wallet holds (sized to stay inside it). */
+export function drawOwnedBadge(context, count) {
+  const label = count > 999n ? '×999+' : `×${count}`;
+  context.save();
+  context.beginPath(); context.arc(512, 196, 62, 0, Math.PI * 2);
+  context.fillStyle = '#ffe36b'; context.fill();
+  context.lineWidth = 6; context.strokeStyle = '#173520'; context.stroke();
+  context.textAlign = 'center'; context.textBaseline = 'middle'; context.fillStyle = '#173520';
+  context.font = '30px sans-serif'; context.fillText('🎒', 512, 170);
+  let size = 44;
+  do context.font = `bold ${size}px sans-serif`; while (context.measureText(label).width > 96 && --size > 20);
+  context.fillText(label, 512, 216);
+  context.restore();
+}
+
 export function createStarGeometry(THREE) {
   const shape = new THREE.Shape();
   starPoints().forEach(({ x, y }, index) => {
@@ -53,8 +68,8 @@ export function createStarGeometry(THREE) {
 
 export function createMarketCoin(THREE, product, { onError = console.warn } = {}) {
   const metadata = product.metadata || {}, faces = collectibleFaces(metadata);
-  const textures = [];
-  let disposed = false;
+  const textures = [], images = [null, null];
+  let disposed = false, owned = 0n;
   const draw = (image, back) => {
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1024;
     const c = canvas.getContext('2d');
@@ -87,6 +102,7 @@ export function createMarketCoin(THREE, product, { onError = console.warn } = {}
     c.font = '22px sans-serif';
     lines(c, back ? 'Click / tap to explore & purchase' : 'Flip below · tap to explore', 512, 920, 400, 1);
     c.restore();
+    if (owned > 0n) drawOwnedBadge(c, owned);
     const texture = new THREE.CanvasTexture(canvas);
     texture.center.set(.5, .5);
     return texture;
@@ -96,12 +112,25 @@ export function createMarketCoin(THREE, product, { onError = console.warn } = {}
   const materials = [new THREE.MeshBasicMaterial({ color: '#a89aef' }),
     new THREE.MeshBasicMaterial({ map: textures[0] }), new THREE.MeshBasicMaterial({ map: textures[1] })];
   const coin = new THREE.Mesh(geometry, materials);
+  const paint = index => {
+    const next = draw(images[index], index === 1);
+    materials[index + 1].map.dispose(); materials[index + 1].map = next;
+    materials[index + 1].needsUpdate = true;
+  };
   coin.userData.twoSided = true;
   coin.userData.coin = true;
   coin.userData.star = true;
   coin.userData.hovered = false;
   coin.userData.artwork = { front: faces.front ? 'loading' : 'absent', back: faces.back ? 'loading' : 'absent' };
   coin.userData.dispose = () => { disposed = true; };
+  coin.userData.owned = 0n;
+  /** Repaints both faces when the connected wallet's count for this edition changes. */
+  coin.userData.setOwned = count => {
+    const next = typeof count === 'bigint' && count > 0n ? count : 0n;
+    if (disposed || next === owned) return;
+    owned = coin.userData.owned = next;
+    paint(0); paint(1);
+  };
   for (const [index, url] of [faces.front, faces.back].entries()) {
     if (!url) continue;
     const face = index === 0 ? 'front' : 'back';
@@ -110,9 +139,8 @@ export function createMarketCoin(THREE, product, { onError = console.warn } = {}
       if (disposed) return;
       try {
         if (!image.naturalWidth || !image.naturalHeight) throw new Error('Image has no usable dimensions');
-        const next = draw(image, index === 1);
-        materials[index + 1].map.dispose(); materials[index + 1].map = next;
-        materials[index + 1].needsUpdate = true;
+        images[index] = image;
+        try { paint(index); } catch (error) { images[index] = null; throw error; }
         coin.userData.artwork[face] = 'ready';
       } catch (error) {
         coin.userData.artwork[face] = 'error';

@@ -6,6 +6,7 @@ import { assetKey, listingPrices, listingTerms, readFundedListings, executeMarke
   readPooledSales, mergePooledSales, executePooledPurchase, POOLED_SALE, POOLED_SALE_ABI, resolvePurchaseListing } from '../js/market-listings.mjs';
 import { ESCROW_STEWARD_ABI, stewardWithdrawPlan } from '../js/market-steward.mjs';
 import { TREASURY_ABI, collectCalls, readEarnings } from '../js/market-earnings.mjs';
+import { readOwnedCounts } from '../js/market-owned.mjs';
 import { validateModeration, moderationKey, isMarketAdmin, ADMIN } from '../js/market-moderation.mjs';
 import { coinCaption, starPoints } from '../js/market-coin.mjs';
 import { COIN_RADIUS, SPIRAL_RADIUS, timelinePosition, viewingDistance, nearbyFlipKeys, advanceStarDepth } from '../js/market-flight.mjs';
@@ -505,4 +506,23 @@ test('earnings add escrow treasury sales only for the escrow owner and collect e
   assert.deepEqual(calls.map(c => c.to), [resale.SUPPORTER_LISTINGS, BASE.ESCROW]);
   assert.deepEqual([...resaleIface.decodeFunctionData('withdraw', calls[0].data)], [BASE.USDC]);
   assert.deepEqual([...treasury.decodeFunctionData('withdrawToken', calls[1].data)].map(String), [BASE.USDC, '30000000', 'Decent Market sales payout']);
+});
+test('owned edition counts read each collection in batches of 100 and keep other collections when one fails', async () => {
+  const other = '0x1111111111111111111111111111111111111111', broken = '0x2222222222222222222222222222222222222222';
+  const me = '0x807061DF657A7697c04045dA7d16D941861cAABc', calls = [];
+  const products = [...Array.from({ length: 150 }, (_, id) => ({ tokenId: String(id) })), { tokenId: '73', nftContract: BASE.DNFT },
+    { tokenId: '250', nftContract: other }, { tokenId: '5', nftContract: broken }, { tokenId: 'x' }];
+  const nftFor = contract => ({ balanceOfBatch: async (accounts, ids) => {
+    if (contract === broken) throw new Error('not ERC-1155');
+    calls.push({ contract, accounts, ids });
+    return ids.map(id => (id === 73n ? 4n : id === 250n ? 2n : 0n));
+  } });
+  const { counts, failed } = await readOwnedCounts({ address: me, products, nftFor });
+  assert.deepEqual(calls.map(call => [call.contract, call.ids.length]), [[BASE.DNFT, 100], [other, 1], [BASE.DNFT, 50]]);
+  assert.ok(calls.every(call => call.accounts.every(account => account === me)));
+  assert.equal(counts.size, 151);
+  assert.equal(counts.get('73'), 4n);
+  assert.equal(counts.get(assetKey(products[151])), 2n);
+  assert.equal(counts.get('0'), 0n);
+  assert.deepEqual([...failed], [assetKey(products[152])]);
 });

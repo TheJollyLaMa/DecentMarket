@@ -3,6 +3,7 @@ import './DecentCanvas/RightToolbar.js';
 import { disposeCollectible } from '../supporter-display.mjs';
 import { createMarketCoin } from '../market-coin.mjs';
 import { assetKey } from '../market-listings.mjs';
+import { ownedCount, watchOwned } from '../market-owned.mjs';
 import { openCollectibleCard } from '../market-card.mjs';
 import { visibleMarketProducts } from '../market-moderation.mjs';
 import { timelinePosition, viewingDistance, COIN_RADIUS, nearbyFlipKeys, advanceStarDepth } from '../market-flight.mjs';
@@ -213,6 +214,9 @@ class DecentCanvas extends HTMLElement {
     document.addEventListener('market:filters', event => { this._spaceFilters = event.detail; this._filterSpace(); });
     document.addEventListener('market:gallery-status', event => { this._spaceStatus = event.detail; this._reportFilterCount(); });
     document.addEventListener('market:moderation', () => this._filterSpace());
+    document.addEventListener('market:owned-counts', () => {
+      for (const { sprite, product } of Object.values(this._productSprites)) sprite.userData.setOwned?.(ownedCount(product));
+    });
 
     // ── Gallery: clear gallery sprites (e.g. when escrow panel opens) ─────────
     document.addEventListener('gallery:cleared', () => {
@@ -492,6 +496,7 @@ class DecentCanvas extends HTMLElement {
       } });
       sprite.position.set(x, y, z);
       Object.assign(sprite.userData, { tokenId, x, z, metadata: product.metadata, isProduct: true });
+      sprite.userData.setOwned(ownedCount(product));
       sprite.userData.showBack = this._coinBacks.has(key);
       sprite.rotation.y = sprite.userData.showBack ? Math.PI : 0;
       sprite.onClick = () => {
@@ -517,6 +522,7 @@ class DecentCanvas extends HTMLElement {
       this._productSprites[key] = { sprite, flipButton, product, x, y, z };
     });
     this._flightKeys = products.map(assetKey);
+    watchOwned(products);
     const index = this._flightKeys.indexOf(selectedKey);
     const wasOverview = this._overview !== false;
     this._visitEdition(Math.max(0, index), !selectedKey || index < 0);
