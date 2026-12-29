@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BASE, ethers, validateRelease } from '../js/supporter-mint.mjs';
 import { assetKey, listingPrices, listingTerms, readFundedListings, executeMarketPurchase, MARKET_ESCROW_ABI, parseMarketPurchase, parseSupporterPrice,
-  readPooledSales, mergePooledSales, executePooledPurchase, POOLED_SALE, POOLED_SALE_ABI } from '../js/market-listings.mjs';
+  readPooledSales, mergePooledSales, executePooledPurchase, POOLED_SALE, POOLED_SALE_ABI, resolvePurchaseListing } from '../js/market-listings.mjs';
+import { ESCROW_STEWARD_ABI, stewardWithdrawPlan } from '../js/market-steward.mjs';
 import { validateModeration, moderationKey, isMarketAdmin, ADMIN } from '../js/market-moderation.mjs';
 import { coinCaption, starPoints } from '../js/market-coin.mjs';
 import { COIN_RADIUS, SPIRAL_RADIUS, timelinePosition, viewingDistance, nearbyFlipKeys, advanceStarDepth } from '../js/market-flight.mjs';
@@ -384,4 +385,59 @@ test('wallet calls go out as atomic batches of ten on smart accounts and one by 
   const plain = wallet({ atomic: false, failHash: '0x2' });
   await assert.rejects(resale.sendWalletCalls({ raw: plain, from: STEWARD, calls: calls.slice(0, 3), sleep: async () => {} }), /turned down/);
   assert.equal(plain.sent.length, 2);
+});
+
+const steward = new ethers.Interface(ESCROW_STEWARD_ABI);
+const decoded = calls => calls.map(({ to, data }) => {
+  assert.equal(to, BASE.ESCROW);
+  const parsed = steward.parseTransaction({ data });
+  return [parsed.name, ...parsed.args.map(String)];
+});
+function stewardFixture(rows, stock) {
+  return {
+    escrow: { owner: async () => ADMIN, nextListingId: async () => BigInt(rows.length), listings: async id => rows[Number(id)] },
+    nft: { balanceOf: async (holder, tokenId) => { assert.equal(holder, BASE.ESCROW); assert.equal(tokenId, 73n); return stock; } },
+  };
+}
+const dvert = (overrides = {}) => raw({ tokenId: 73n, available: 99n, note: 'DVert v0.2.1 Supporter DNFT', ...overrides });
+test('steward move closes a fully reserved listing, sends the editions and relists the rest on the same terms', async () => {
+  const rows = [raw(), raw(), raw(), dvert()];
+  const plan = await stewardWithdrawPlan({ ...stewardFixture(rows, 99n), listingId: '3', quantity: '3', to: ADMIN });
+  assert.deepEqual(decoded(plan.calls), [
+    ['delistDNFT', '3'],
+    ['withdrawNFT', BASE.DNFT, '73', '3', ADMIN],
+    ['listDNFT', BASE.DNFT, '73', '0', BASE.USDC, '10000000', '96', 'DVert v0.2.1 Supporter DNFT'],
+  ]);
+  assert.equal(plan.remaining, 96n); assert.equal(plan.relisted, true);
+  const all = await stewardWithdrawPlan({ ...stewardFixture(rows, 99n), listingId: '3', quantity: '99', to: ADMIN });
+  assert.deepEqual(decoded(all.calls).map(([name]) => name), ['delistDNFT', 'withdrawNFT']);
+  assert.equal(all.relisted, false);
+});
+test('steward move takes unlisted escrow editions first and never uncovers other listings of the token', async () => {
+  const rows = [dvert({ available: 50n }), dvert({ available: 49n }), dvert({ available: 5n, active: false })];
+  const spare = await stewardWithdrawPlan({ ...stewardFixture(rows, 101n), listingId: '1', quantity: '2', to: ADMIN });
+  assert.deepEqual(decoded(spare.calls), [['withdrawNFT', BASE.DNFT, '73', '2', ADMIN]]);
+  const mixed = await stewardWithdrawPlan({ ...stewardFixture(rows, 101n), listingId: '1', quantity: '5', to: ADMIN });
+  assert.deepEqual(decoded(mixed.calls).at(-1).slice(0, 7), ['listDNFT', BASE.DNFT, '73', '0', BASE.USDC, '10000000', '46']);
+  await assert.rejects(stewardWithdrawPlan({ ...stewardFixture(rows, 101n), listingId: '1', quantity: '52', to: ADMIN }), /between 1 and 51/);
+  await assert.rejects(stewardWithdrawPlan({ ...stewardFixture(rows, 98n), listingId: '1', quantity: '1', to: ADMIN }), /does not cover/);
+  for (const quantity of ['0', '1.5', '', '-1'])
+    await assert.rejects(stewardWithdrawPlan({ ...stewardFixture(rows, 101n), listingId: '1', quantity, to: ADMIN }), /whole number/);
+  await assert.rejects(stewardWithdrawPlan({ ...stewardFixture(rows, 101n), listingId: '2', quantity: '1', to: ADMIN }), /already closed/);
+  await assert.rejects(stewardWithdrawPlan({ ...stewardFixture(rows, 101n), listingId: '1', quantity: '1', to: BASE.DNFT }), /escrow owner/);
+});
+test('buy links to a relisted escrow offer follow the one later listing of the same token and price', async () => {
+  const offer = (id, overrides = {}) => ({ id, nftContract: BASE.DNFT, tokenId: '73', priceETH: 0n, priceToken: BASE.USDC,
+    priceAmount: 10000000n, available: 96n, purchasable: true, ...overrides });
+  const product = listings => ({ tokenId: '73', nftContract: BASE.DNFT, metadata: { name: 'DVert' }, listings });
+  const original = dvert({ active: false, available: 0n });
+  const reads = [];
+  const read = async id => { reads.push(id); return original; };
+  const relisted = offer('28');
+  assert.equal((await resolvePurchaseListing([product([relisted])], '3', read)).listing, relisted);
+  assert.equal((await resolvePurchaseListing([product([offer('3')])], '3', read)).listing.id, '3');
+  assert.deepEqual(reads, ['3']);
+  for (const listings of [[offer('2')], [offer('28', { priceAmount: 100000000n })], [offer('28'), offer('29')],
+    [offer('pool-0', { pool: true }), offer('resale-28', { resale: true })]])
+    assert.equal(await resolvePurchaseListing([product(listings)], '3', read), null);
 });
