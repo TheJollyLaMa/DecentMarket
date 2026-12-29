@@ -26,9 +26,10 @@ products load only when choosing all minted editions or opening the gallery.
 Public RPC batches remain capped at ten, and escrow-index reads are serial.
 Refresh in Browse or the filters to discover new listings; no page reload needed.
 
-The large card offers one edition at the reviewed on-chain price. Buying
+The large card offers one or more editions (up to the live stock) in a single
+transaction at the reviewed on-chain price; the button shows the total. Buying
 rechecks account, Base network, immutable listing terms, active/paused state,
-stock and overlapping reservations. It approves only the exact ERC-20 price
+stock and overlapping reservations. It approves only the exact ERC-20 total
 when allowance is insufficient, rechecks after approval and pins transaction
 chain ID to Base. A successful receipt must contain the expected `Purchased`
 event from the configured escrow, with buyer, quantity, listing and payment.

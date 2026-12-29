@@ -62,14 +62,24 @@ export async function resolvePurchaseListing(products, listingId, readListing) {
   return matches.length === 1 ? matches[0] : null;
 }
 
-export function listingPrices(listing) {
-  const prices = [];
+/** Price labels for `quantity` editions (the total, since contracts charge unit price × quantity). */
+export function listingPrices(listing, quantity = 1n) {
+  const prices = [], count = BigInt(quantity);
   const trim = value => value.replace(/\.0+$/, '');
-  if (listing.priceETH > 0n) prices.push({ method: 'eth', label: `${trim(ethers.formatEther(listing.priceETH))} ETH` });
+  if (listing.priceETH > 0n) prices.push({ method: 'eth', label: `${trim(ethers.formatEther(BigInt(listing.priceETH) * count))} ETH` });
   if (listing.priceAmount > 0n && listing.tokenInfo) prices.push({ method: 'token',
-    label: `${trim(ethers.formatUnits(listing.priceAmount, listing.tokenInfo.decimals))} ${listing.tokenInfo.symbol}` });
+    label: `${trim(ethers.formatUnits(BigInt(listing.priceAmount) * count, listing.tokenInfo.decimals))} ${listing.tokenInfo.symbol}` });
   return prices;
 }
+
+/** A whole number of editions from 1 to `available`, as a bigint. */
+export function purchaseQuantity(value, available) {
+  if (!/^[1-9]\d*$/.test(String(value).trim())) throw new Error('Choose a whole number of editions');
+  const quantity = BigInt(String(value).trim());
+  if (quantity > BigInt(available)) throw new Error(`Only ${available} available. Choose fewer.`);
+  return quantity;
+}
+export const editionCount = quantity => BigInt(quantity) === 1n ? 'one edition' : `${quantity} editions`;
 
 export async function readFundedListings({ escrow, nftFor, tokenFor, blockTag, fetchMetadata, onProgress = () => {} }) {
   const [count, paused] = await Promise.all([escrow.nextListingId({ blockTag }), escrow.paused({ blockTag })]);
@@ -220,18 +230,20 @@ export async function loadMarketListings({ onProgress = () => {} } = {}) {
   throw new Error(`Base listing verification unavailable: ${failures.join(' · ')}`);
 }
 
-/** Buys one edition from a collaboration sale: exact approval, a price ceiling, and a receipt check. */
-export async function executePooledPurchase({ listing, provider, sale, tokenFor, nftFor, account, assertSession, status }) {
+/** Buys `quantity` editions from a collaboration sale in one transaction: exact approval, a price ceiling, and a receipt check. */
+export async function executePooledPurchase({ listing, provider, sale, tokenFor, nftFor, account, assertSession, status, quantity = 1n }) {
   if (!listing.purchasable) throw new Error('This sale is not verified for purchase');
-  const price = listing.priceAmount;
+  const count = purchaseQuantity(quantity, listing.available);
+  const price = listing.priceAmount * count;
   const verify = async () => {
     await assertSession();
     if ((await provider.getNetwork()).chainId !== 8453n) throw new Error('Switch to Base before buying');
     const [raw, paused, stock] = await Promise.all([sale.getSale(listing.saleId), sale.paused(),
       nftFor(listing.nftContract).balanceOf(POOLED_SALE, listing.tokenId)]);
-    if (!raw.open || raw.remaining < 1n || paused || stock < raw.remaining || raw.unitPrice !== price ||
+    if (!raw.open || raw.remaining < 1n || paused || stock < raw.remaining || raw.unitPrice !== listing.priceAmount ||
       !same(raw.payToken, listing.priceToken) || !same(raw.collection, listing.nftContract) || raw.tokenId !== BigInt(listing.tokenId) ||
       !same(raw.proceeds, listing.proceeds)) throw new Error('Sale changed, sold out or paused. Refresh and review it again.');
+    if (raw.remaining < count) throw new Error(`Only ${raw.remaining} left. Choose fewer and try again.`);
     await assertSession();
   };
   status('Checking current price and stock...');
@@ -240,29 +252,31 @@ export async function executePooledPurchase({ listing, provider, sale, tokenFor,
   if (await token.balanceOf(account) < price) throw new Error('Insufficient payment-token balance');
   if (await token.allowance(account, POOLED_SALE) < price) {
     await assertSession();
-    status(`Approve exactly ${listingPrices(listing)[0].label} for this edition in your wallet.`);
+    status(`Approve exactly ${listingPrices(listing, count)[0].label} for ${editionCount(count)} in your wallet.`);
     const receipt = await (await token.approve(POOLED_SALE, price, { chainId: 8453n })).wait();
     if (receipt?.status !== 1) throw new Error('Payment-token approval did not confirm');
   }
   await verify();
-  status('Confirm purchase of one edition in your wallet...');
-  const tx = await sale.buy(listing.saleId, 1n, price, { chainId: 8453n });
+  status(`Confirm purchase of ${editionCount(count)} in your wallet...`);
+  const tx = await sale.buy(listing.saleId, count, price, { chainId: 8453n });
   status('Purchase submitted. Waiting for confirmation; do not submit again...');
   const receipt = await tx.wait();
   if (receipt?.status !== 1) throw new Error(`Purchase not confirmed. Check ${tx.hash} before retrying.`);
   const event = receipt.logs.filter(log => same(log.address, POOLED_SALE)).map(log => {
     try { return sale.interface.parseLog(log); } catch { return null; }
   }).find(event => event?.name === 'Purchased' && event.args.saleId === BigInt(listing.saleId) &&
-    same(event.args.buyer, account) && event.args.quantity === 1n && event.args.total === price);
+    same(event.args.buyer, account) && event.args.quantity === count && event.args.total === price);
   if (!event) throw new Error(`Receipt lacks the expected purchase event. Inspect ${tx.hash}; do not retry blindly.`);
   return tx.hash;
 }
 
-export async function executeMarketPurchase({ listing, method, provider, escrow, tokenFor, nftFor, account, assertSession, status }) {
+export async function executeMarketPurchase({ listing, method, provider, escrow, tokenFor, nftFor, account, assertSession, status, quantity = 1n }) {
   if (!['eth', 'token'].includes(method)) throw new Error('Unknown payment method');
   if (!listing.purchasable) throw new Error('This listing is not verified for purchase');
-  const price = method === 'eth' ? listing.priceETH : listing.priceAmount;
-  if (price <= 0n) throw new Error('This payment method is unavailable');
+  const editions = purchaseQuantity(quantity, listing.available);
+  const unit = method === 'eth' ? listing.priceETH : listing.priceAmount;
+  if (unit <= 0n) throw new Error('This payment method is unavailable');
+  const price = unit * editions;
   const verify = async () => {
     await assertSession();
     if ((await provider.getNetwork()).chainId !== 8453n) throw new Error('Switch to Base before buying');
@@ -271,6 +285,7 @@ export async function executeMarketPurchase({ listing, method, provider, escrow,
     ]);
     if (listingTerms(raw) !== listingTerms(listing) || !raw.active || raw.available < 1n || paused || stock < raw.available)
       throw new Error('Listing changed, sold out, paused or uncovered. Refresh and review it again.');
+    if (raw.available < editions) throw new Error(`Only ${raw.available} left. Choose fewer and try again.`);
     const count = await escrow.nextListingId();
     let reserved = 0n;
     for (let id = 0n; id < count; id++) {
@@ -287,28 +302,28 @@ export async function executeMarketPurchase({ listing, method, provider, escrow,
     if (await token.balanceOf(account) < price) throw new Error('Insufficient payment-token balance');
     if (await token.allowance(account, BASE.ESCROW) < price) {
       await assertSession();
-      status(`Approve exactly ${listingPrices(listing).find(p => p.method === method).label} for this edition in your wallet.`);
+      status(`Approve exactly ${listingPrices(listing, editions).find(p => p.method === method).label} for ${editionCount(editions)} in your wallet.`);
       const receipt = await (await token.approve(BASE.ESCROW, price, { chainId: 8453n })).wait();
       if (receipt?.status !== 1) throw new Error('Payment-token approval did not confirm');
     }
   }
   await verify();
-  status('Confirm purchase of one edition in your wallet...');
-  const tx = method === 'eth' ? await escrow.purchaseWithETH(listing.id, 1n, { value: price, chainId: 8453n })
-    : await escrow.purchaseWithToken(listing.id, 1n, { chainId: 8453n });
+  status(`Confirm purchase of ${editionCount(editions)} in your wallet...`);
+  const tx = method === 'eth' ? await escrow.purchaseWithETH(listing.id, editions, { value: price, chainId: 8453n })
+    : await escrow.purchaseWithToken(listing.id, editions, { chainId: 8453n });
   status('Purchase submitted. Waiting for confirmation; do not submit again...');
   const receipt = await tx.wait();
   if (receipt?.status !== 1) throw new Error(`Purchase not confirmed. Check ${tx.hash} before retrying.`);
   const event = receipt.logs.filter(log => same(log.address, BASE.ESCROW)).map(log => {
     try { return escrow.interface.parseLog(log); } catch { return null; }
   }).find(event => event?.name === 'Purchased' && event.args.listingId === BigInt(listing.id) &&
-    same(event.args.buyer, account) && event.args.amount === 1n &&
+    same(event.args.buyer, account) && event.args.amount === editions &&
     same(event.args.paymentToken, method === 'eth' ? ethers.ZeroAddress : listing.priceToken) && event.args.totalPaid === price);
   if (!event) throw new Error(`Receipt lacks the expected purchase event. Inspect ${tx.hash}; do not retry blindly.`);
   return tx.hash;
 }
 
-export async function purchaseMarketListing(listing, method, status) {
+export async function purchaseMarketListing(listing, method, status, quantity = 1n) {
   const provider = await marketBrowserProvider();
   const signer = await provider.getSigner(), account = await signer.getAddress();
   const session = globalThis.DecentHead.getWallet();
@@ -320,14 +335,14 @@ export async function purchaseMarketListing(listing, method, status) {
     if (!state.connected || session.rawProvider !== rawProvider || !same(state.address, account) ||
       !same(accounts[0], account) || BigInt(chain) !== 8453n) throw new Error('Wallet account or chain changed. Review again.');
   };
-  if (listing.resale) return executeResalePurchase({ listing, provider, account, assertSession, status,
+  if (listing.resale) return executeResalePurchase({ listing, provider, account, assertSession, status, quantity,
     listings: new ethers.Contract(SUPPORTER_LISTINGS, RESALE_ABI, signer),
     tokenFor: address => new ethers.Contract(address, ERC20, signer) });
-  if (listing.pool) return executePooledPurchase({ listing, provider, account, assertSession, status,
+  if (listing.pool) return executePooledPurchase({ listing, provider, account, assertSession, status, quantity,
     sale: new ethers.Contract(POOLED_SALE, POOLED_SALE_ABI, signer),
     tokenFor: address => new ethers.Contract(address, ERC20, signer),
     nftFor: address => new ethers.Contract(address, NFT, provider) });
-  return executeMarketPurchase({ listing, method, provider, account, assertSession, status,
+  return executeMarketPurchase({ listing, method, provider, account, assertSession, status, quantity,
     escrow: new ethers.Contract(BASE.ESCROW, MARKET_ESCROW_ABI, signer),
     tokenFor: address => new ethers.Contract(address, ERC20, signer),
     nftFor: address => new ethers.Contract(address, NFT, provider) });
