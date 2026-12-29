@@ -7,6 +7,7 @@ import { visibleMarketProducts } from './market-moderation.mjs';
 import { dnftCategory } from './market-filters.mjs';
 import { walletBadge } from './supporter-resale.mjs';
 import { connectPurchaseWallet, purchaseWalletReady, trackPurchaseWallet } from './market-wallet-controls.mjs';
+import { stewardWithdrawControl } from './market-steward.mjs';
 
 const addLink = (root, label, url) => { const link = externalLink(label, url); if (link) root.append(link); };
 export function openCollectibleCard(product) {
@@ -45,6 +46,21 @@ export function openCollectibleCard(product) {
     } finally { busy = false; dialog.removeEventListener('cancel', preventClose); }
   };
   offers.append(refresh);
+  const stewardControls = [];
+  let saved = new Map();
+  const lock = () => {
+    busy = true;
+    saved = new Map([...offers.querySelectorAll('button, input')].map(node => [node, node.disabled]));
+    saved.forEach((_, node) => { node.disabled = true; });
+    dialog.addEventListener('cancel', preventClose);
+  };
+  // After a steward move the shown offers are stale, so only Refresh comes back.
+  const unlock = done => {
+    busy = false;
+    dialog.removeEventListener('cancel', preventClose);
+    if (done) refresh.disabled = false;
+    else saved.forEach((disabled, node) => { node.disabled = disabled; });
+  };
   for (const listing of listings) {
     const heading = element('h3', `${listing.pool ? 'Collaboration sale' : listing.resale ? (listing.fromCreator ? 'From the creator' : 'Resale') : `Listing #${listing.id}`} · ${listing.available} editions`);
     if (listing.resale && !listing.fromCreator) heading.append(' · sold by ', walletBadge(listing.seller));
@@ -88,10 +104,18 @@ export function openCollectibleCard(product) {
       };
       offers.append(button);
     }
+    if (!listing.pool && !listing.resale) {
+      const steward = stewardWithdrawControl(listing, { lock, unlock });
+      stewardControls.push(steward);
+      offers.append(steward.node);
+    }
   }
+  const syncSteward = () => stewardControls.forEach(control => control.sync());
+  window.addEventListener('decenthead:wallet', syncSteward);
+  dialog.addEventListener('close', () => window.removeEventListener('decenthead:wallet', syncSteward), { once: true });
   const preventClose = event => { event.preventDefault(); };
   dialog.querySelector('header button').addEventListener('click', event => {
-    if (busy) { event.stopImmediatePropagation(); status.textContent = 'Purchase is in progress. Check your wallet; do not submit again.'; }
+    if (busy) { event.stopImmediatePropagation(); status.textContent = 'A wallet action is in progress. Check your wallet; do not submit again.'; }
   }, { capture: true });
   dialog.addEventListener('click', event => { if (busy && event.target === dialog) event.stopImmediatePropagation(); }, { capture: true });
   offers.append(status);

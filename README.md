@@ -157,7 +157,9 @@ The current Base escrow accepts ETH, Base USDC, and Base BNUT deposits:
 
 $BNUT is the BigNuten governance and rewards token. The Base token and escrow
 contracts are configured in the app. Browse retains public Base treasury reads
-and subscription controls; owner tools are under the left steward ankh.
+and subscription controls; owner tools are under the left steward ankh. To take
+listed editions back for gifts or to unlist them, open the card and use
+☥ Steward → 🎁 Move to my wallet (see [`docs/ESCROW.md`](./docs/ESCROW.md)).
 The contract accepts BNUT deposits from any wallet after approval; the existing
 advanced deposit form is in the steward panel.
 

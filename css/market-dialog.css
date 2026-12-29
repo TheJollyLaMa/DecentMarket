@@ -56,3 +56,11 @@
 .market-resale-form input { width:7em; padding:8px; background:#06161a; color:#effff9; border:1px solid #99ffe066; border-radius:8px; font:inherit; }
 .market-resale-form input[type=number] { width:4.5em; }
 .market-resale-preview { font-size:.9em; color:#cfeee6; }
+.market-steward { margin-top:12px; padding:10px 12px; border:1px dashed #c5b6ff77; border-radius:12px; background:#1a123355; }
+.market-steward h4 { margin:0; color:#d2c1ff; font-size:14px; letter-spacing:.06em; }
+.market-steward p:empty { display:none; }
+.market-info { position:relative; display:inline-block; }
+.market-info summary { cursor:pointer; list-style:none; padding:6px 10px; color:#d2c1ff; font-size:18px; }
+.market-info summary::-webkit-details-marker { display:none; }
+.market-info p { position:absolute; right:0; z-index:2; width:min(300px,70vw); margin:4px 0 0; padding:10px 12px;
+  font-size:13px; background:#0b172cf5; border:1px solid #a99aff88; border-radius:12px; box-shadow:0 0 20px #9e86ff44; }

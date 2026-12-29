@@ -47,6 +47,21 @@ export const assetKey = product => same(product.nftContract || BASE.DNFT, BASE.D
 export const listingTerms = listing => [listing.nftContract.toLowerCase(), String(listing.tokenId),
   String(listing.priceETH), listing.priceToken.toLowerCase(), String(listing.priceAmount)].join(':');
 
+/**
+ * The escrow offer a buy link opens. A link to a listing the steward closed and relisted (for example after moving
+ * editions out for gifts) follows the one later listing of the same token on the same terms, as DecentHead's buy page
+ * does. No match, or several, stays unavailable.
+ */
+export async function resolvePurchaseListing(products, listingId, readListing) {
+  const offers = products.flatMap(product => product.listings.filter(listing => !listing.pool && !listing.resale)
+    .map(listing => ({ product, listing })));
+  const direct = offers.find(({ listing }) => listing.id === listingId);
+  if (direct) return direct;
+  const original = await readListing(listingId);
+  const matches = offers.filter(({ listing }) => BigInt(listing.id) > BigInt(listingId) && listingTerms(listing) === listingTerms(original));
+  return matches.length === 1 ? matches[0] : null;
+}
+
 export function listingPrices(listing) {
   const prices = [];
   const trim = value => value.replace(/\.0+$/, '');

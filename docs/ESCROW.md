@@ -92,6 +92,13 @@ Owner deposits ERC-1155 DNFTs into the contract, then creates listings with ETH 
 2. Owner calls `listDNFT(nftContract, tokenId, priceETH, priceToken, priceAmount, qty, note)`
 3. Buyer calls `purchaseWithETH(listingId, 1)` with exact ETH attached → receives DNFT
 
+**Taking editions back (gifts, campaigns, unlisting):** with the escrow owner wallet connected on Base, a listed card shows
+☥ Steward → **🎁 Move to my wallet**. One press sends the editions to the owner wallet. Spare (unlisted) escrow editions go
+first; otherwise the listing is delisted, the editions are withdrawn and the remainder is relisted at the same price, token
+and note under a new listing ID. Move them all to unlist. Smart-account wallets confirm this once; others confirm each call.
+The contract has no "reduce quantity" call, and withdrawing without delisting would leave the listing uncovered. Supporter
+buy links (`supporter/buy.html?listingId=…`) to the closed listing follow the unique later listing with the same terms.
+
 ### 2. Treasury
 
 Accepts plain ETH transfers and labelled `depositETH(note)` / `depositToken(token, amount, note)` calls.  
