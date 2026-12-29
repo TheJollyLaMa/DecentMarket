@@ -8,7 +8,7 @@ import { ESCROW_STEWARD_ABI, stewardWithdrawPlan } from '../js/market-steward.mj
 import { TREASURY_ABI, collectCalls, readEarnings } from '../js/market-earnings.mjs';
 import { readOwnedCounts } from '../js/market-owned.mjs';
 import { validateModeration, moderationKey, isMarketAdmin, ADMIN } from '../js/market-moderation.mjs';
-import { coinCaption, starPoints } from '../js/market-coin.mjs';
+import { coinCaption, drawOwnedBadge, starPoints } from '../js/market-coin.mjs';
 import { COIN_RADIUS, SPIRAL_RADIUS, timelinePosition, viewingDistance, nearbyFlipKeys, advanceStarDepth } from '../js/market-flight.mjs';
 
 test('Supporter purchase links bind exact Base escrow and accept listing zero, rejecting duplicates and invalid IDs', () => {
@@ -525,4 +525,32 @@ test('owned edition counts read each collection in batches of 100 and keep other
   assert.equal(counts.get(assetKey(products[151])), 2n);
   assert.equal(counts.get('0'), 0n);
   assert.deepEqual([...failed], [assetKey(products[152])]);
+});
+test('owned editions retry only the failed collection on the second Base RPC', async () => {
+  const pooled = { nftContract: '0x1111111111111111111111111111111111111111', tokenId: '250' };
+  const calls = [];
+  const nftFor = (contract, provider) => ({ balanceOfBatch: async () => {
+    const rpc = new URL(provider._getConnection().url).hostname;
+    calls.push([contract, rpc]);
+    if (contract === BASE.DNFT) return [4n];
+    if (rpc === 'mainnet.base.org') throw new Error('RPC unavailable');
+    return [1778n];
+  } });
+  const { counts, failed } = await readOwnedCounts({ address: ADMIN, products: [{ tokenId: '73' }, pooled], nftFor });
+  assert.deepEqual(calls, [[BASE.DNFT, 'mainnet.base.org'], [pooled.nftContract, 'mainnet.base.org'],
+    [pooled.nftContract, 'base-rpc.publicnode.com']]);
+  assert.equal(counts.get('73'), 4n);
+  assert.equal(counts.get(assetKey(pooled)), 1778n);
+  assert.equal(failed.size, 0);
+});
+test('star badges paint the full wallet count even above 999 and beyond safe integers', () => {
+  const labels = [];
+  const context = {
+    save() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, restore() {},
+    measureText: text => ({ width: text.length * 22 }),
+    fillText(text, x, y, maxWidth) { if (text.startsWith('×')) labels.push([text, maxWidth]); },
+  };
+  drawOwnedBadge(context, 1778n);
+  drawOwnedBadge(context, 9007199254740993n);
+  assert.deepEqual(labels, [['×1778', 96], ['×9007199254740993', 96]]);
 });

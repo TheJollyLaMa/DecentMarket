@@ -31,7 +31,7 @@ export function starPoints(radius = COIN_RADIUS) {
 
 /** A gold disc in the star's top point with how many editions the connected wallet holds (sized to stay inside it). */
 export function drawOwnedBadge(context, count) {
-  const label = count > 999n ? '×999+' : `×${count}`;
+  const label = `×${count}`;
   context.save();
   context.beginPath(); context.arc(512, 196, 62, 0, Math.PI * 2);
   context.fillStyle = '#ffe36b'; context.fill();
@@ -40,7 +40,7 @@ export function drawOwnedBadge(context, count) {
   context.font = '30px sans-serif'; context.fillText('🎒', 512, 170);
   let size = 44;
   do context.font = `bold ${size}px sans-serif`; while (context.measureText(label).width > 96 && --size > 20);
-  context.fillText(label, 512, 216);
+  context.fillText(label, 512, 216, 96);
   context.restore();
 }
 
