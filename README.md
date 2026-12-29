@@ -160,6 +160,10 @@ contracts are configured in the app. Browse retains public Base treasury reads
 and subscription controls; owner tools are under the left steward ankh. To take
 listed editions back for gifts or to unlist them, open the card and use
 ☥ Steward → 🎁 Move to my wallet (see [`docs/ESCROW.md`](./docs/ESCROW.md)).
+Sales money waits on Base until collected: escrow listing sales in the treasury,
+seller and creator sales as DecentSupporterListings credits. Whenever a
+connected wallet has some waiting, the Market shows **💰 Collect N USDC**; one
+press moves it all into that wallet.
 The contract accepts BNUT deposits from any wallet after approval; the existing
 advanced deposit form is in the steward panel.
 

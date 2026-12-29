@@ -104,6 +104,13 @@ buy links (`supporter/buy.html?listingId=…`) to the closed listing follow the 
 Accepts plain ETH transfers and labelled `depositETH(note)` / `depositToken(token, amount, note)` calls.  
 Owner can withdraw with `withdrawETH(amount, reason)` or `withdrawToken(token, amount, reason)`.
 
+**Getting paid for escrow sales:** `purchaseWithToken` pays the escrow itself, not a seller, so listing sales wait in the
+treasury. When the escrow owner wallet is connected on Base, the Market shows **💰 Collect N USDC** by itself (bottom
+right, and in the profile portal). One press calls `withdrawToken(USDC, balance, "Decent Market sales payout")`. The
+balance includes any USDC deposits too. Seller and creator listings on DecentSupporterListings credit `owed` instead; the
+same alert collects those with `withdraw(USDC)` for any connected wallet. The escrow owner's own listings show
+☥ Steward → 🎁 Move to my wallet instead of Buy, so buying from yourself (paying your own treasury) no longer happens.
+
 ### 3. Subscriptions
 
 Owner creates Plans with a name, payment token, price, and period. Users call `subscribe(planId)` to pay for one period. Dapps call `isSubscribed(planId, user)` to gate features.

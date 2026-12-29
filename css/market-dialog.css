@@ -53,6 +53,7 @@
 .market-resale { margin:18px 0; padding:12px 14px; border:1px solid #99ffe044; border-radius:14px; background:#0b232955; }
 .market-resale-row { padding:10px 0; border-top:1px solid #99ffe022; }
 .market-resale-form { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; }
+.market-resale-form[hidden] { display:none; }
 .market-resale-form input { width:7em; padding:8px; background:#06161a; color:#effff9; border:1px solid #99ffe066; border-radius:8px; font:inherit; }
 .market-resale-form input[type=number] { width:4.5em; }
 .market-resale-preview { font-size:.9em; color:#cfeee6; }
@@ -64,3 +65,18 @@
 .market-info summary::-webkit-details-marker { display:none; }
 .market-info p { position:absolute; right:0; z-index:2; width:min(300px,70vw); margin:4px 0 0; padding:10px 12px;
   font-size:13px; background:#0b172cf5; border:1px solid #a99aff88; border-radius:12px; box-shadow:0 0 20px #9e86ff44; }
+.market-earnings { position:fixed; right:16px; bottom:96px; z-index:1040; display:flex; flex-wrap:wrap; align-items:center;
+  gap:6px 10px; max-width:min(420px,calc(100vw - 32px)); padding:12px 14px; color:#effff9; background:#0b172cf5;
+  border:1px solid #ffe36b; border-radius:16px; box-shadow:0 0 28px #ffe36b55; font:15px/1.5 system-ui,sans-serif; }
+.market-earnings[hidden] { display:none; }
+@media(max-width:600px) { .market-earnings { left:12px; right:12px; max-width:none; } }
+.market-earnings strong { flex:1 1 100%; color:#ffe36b; }
+.market-earnings button { cursor:pointer; padding:10px 16px; background:#3b3412; color:#fff8d6; font:inherit;
+  border:1px solid #ffe36b; border-radius:12px; }
+.market-earnings button:disabled { opacity:.5; cursor:default; }
+.market-earnings > p { flex:1 1 100%; margin:0; font-size:.9em; }
+.market-earnings > p:empty { display:none; }
+.market-earnings a { color:#99ffe0; font-weight:600; text-underline-offset:4px; }
+.market-earnings :focus-visible { outline:3px solid #c5b6ff; outline-offset:3px; }
+.market-earnings .market-info { position:static; }
+.market-earnings .market-info p { top:auto; right:0; bottom:calc(100% + 6px); margin:0; }
