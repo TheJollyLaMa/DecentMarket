@@ -114,18 +114,22 @@ export async function readResaleListings({ listings, nftFor, blockTag, fetchMeta
   return { listings: offers, errors };
 }
 
-/** Buys one edition of a seller listing: re-reads it, approves exactly its price, caps the total and checks the receipt. */
-export async function executeResalePurchase({ listing, provider, listings, tokenFor, account, assertSession, status }) {
+/** Buys `quantity` editions of a seller listing in one transaction: re-reads it, approves exactly the total, caps it and checks the receipt. */
+export async function executeResalePurchase({ listing, provider, listings, tokenFor, account, assertSession, status, quantity = 1n }) {
   if (!listing.purchasable) throw new Error('This listing is not verified for purchase');
-  const price = BigInt(listing.priceAmount);
+  const count = BigInt(quantity);
+  if (count < 1n || count > BigInt(listing.available)) throw new Error(`Choose between 1 and ${listing.available} editions`);
+  const unit = BigInt(listing.priceAmount), price = unit * count;
+  const editions = count === 1n ? 'one edition' : `${count} editions`;
   const verify = async () => {
     await assertSession();
     if ((await provider.getNetwork()).chainId !== 8453n) throw new Error('Switch to Base before buying');
     const [raw, paused] = await Promise.all([listings.getListing(listing.listingId), listings.paused()]);
-    if (!raw.active || raw.quantity < 1n || paused || raw.unitPrice !== price || !same(raw.payToken, listing.priceToken) ||
+    if (!raw.active || raw.quantity < 1n || paused || raw.unitPrice !== unit || !same(raw.payToken, listing.priceToken) ||
       !same(raw.seller, listing.seller) || !same(raw.collection, listing.nftContract) || raw.tokenId !== BigInt(listing.tokenId))
       throw new Error('Listing changed, sold out or paused. Refresh and review it again.');
-    await listings.quote(listing.listingId, 1n);
+    if (raw.quantity < count) throw new Error(`Only ${raw.quantity} left. Choose fewer and try again.`);
+    await listings.quote(listing.listingId, count);
     await assertSession();
   };
   status('Checking current price and stock...');
@@ -135,20 +139,20 @@ export async function executeResalePurchase({ listing, provider, listings, token
   if (await token.balanceOf(account) < price) throw new Error('Insufficient payment-token balance');
   if (await token.allowance(account, SUPPORTER_LISTINGS) < price) {
     await assertSession();
-    status(`Approve exactly ${usdc(price)} USDC for this edition in your wallet.`);
+    status(`Approve exactly ${usdc(price)} USDC for ${editions} in your wallet.`);
     const receipt = await (await token.approve(SUPPORTER_LISTINGS, price, { chainId: 8453n })).wait();
     if (receipt?.status !== 1) throw new Error('Payment-token approval did not confirm');
   }
   await verify();
-  status('Confirm purchase of one edition in your wallet...');
-  const tx = await listings.purchaseWithToken(listing.listingId, 1n, price, { chainId: 8453n });
+  status(`Confirm purchase of ${editions} in your wallet...`);
+  const tx = await listings.purchaseWithToken(listing.listingId, count, price, { chainId: 8453n });
   status('Purchase submitted. Waiting for confirmation; do not submit again...');
   const receipt = await tx.wait();
   if (receipt?.status !== 1) throw new Error(`Purchase not confirmed. Check ${tx.hash} before retrying.`);
   const event = receipt.logs.filter(log => same(log.address, SUPPORTER_LISTINGS)).map(log => {
     try { return listings.interface.parseLog(log); } catch { return null; }
   }).find(event => event?.name === 'Purchased' && event.args.listingId === BigInt(listing.listingId) &&
-    same(event.args.buyer, account) && same(event.args.seller, listing.seller) && event.args.quantity === 1n && event.args.totalPaid === price);
+    same(event.args.buyer, account) && same(event.args.seller, listing.seller) && event.args.quantity === count && event.args.totalPaid === price);
   if (!event) throw new Error(`Receipt lacks the expected purchase event. Inspect ${tx.hash}; do not retry blindly.`);
   return tx.hash;
 }

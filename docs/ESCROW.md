@@ -90,7 +90,7 @@ Owner deposits ERC-1155 DNFTs into the contract, then creates listings with ETH 
 **Flow:**
 1. Owner calls `safeTransferFrom(owner, escrow, tokenId, qty, "")` on the DNFT contract
 2. Owner calls `listDNFT(nftContract, tokenId, priceETH, priceToken, priceAmount, qty, note)`
-3. Buyer calls `purchaseWithETH(listingId, 1)` with exact ETH attached → receives DNFT
+3. Buyer calls `purchaseWithETH(listingId, amount)` with exactly `priceETH × amount` attached (or `purchaseWithToken(listingId, amount)` after approving `priceAmount × amount`) → receives all `amount` DNFTs in one transaction
 
 **Taking editions back (gifts, campaigns, unlisting):** with the escrow owner wallet connected on Base, a listed card shows
 ☥ Steward → **🎁 Move to my wallet**. One press sends the editions to the owner wallet. Spare (unlisted) escrow editions go

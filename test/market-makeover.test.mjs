@@ -232,6 +232,29 @@ test('overlapping reservations and user rejection cannot broadcast a purchase', 
   rejected.token.approve = async () => { throw new Error('User rejected request'); };
   await assert.rejects(executeMarketPurchase(rejected), /User rejected/); assert.deepEqual(rejected.calls, []);
 });
+test('several editions are bought in one transaction for the exact total, and too many never reach the wallet', async () => {
+  const f = purchaseFixture(); f.quantity = '3'; f.token.balanceOf = async () => 30000000n;
+  const iface = f.escrow.interface;
+  f.receipt.logs[0] = { address: BASE.ESCROW, ...iface.encodeEventLog(iface.getEvent('Purchased'), [0n, ADMIN, 3n, BASE.USDC, 30000000n]) };
+  const steps = []; f.status = text => steps.push(text);
+  await executeMarketPurchase(f);
+  assert.deepEqual(f.calls, [['approve', BASE.ESCROW, 30000000n], ['buy-token', '0', 3n, { chainId: 8453n }]]);
+  assert.ok(steps.includes('Approve exactly 30 USDC for 3 editions in your wallet.'));
+  assert.deepEqual(listingPrices(f.listing, 3n), [{ method: 'token', label: '30 USDC' }]);
+  const e = purchaseFixture(); e.method = 'eth'; e.quantity = 2n; e.listing.priceETH = 123n;
+  e.escrow.listings = async () => raw({ priceETH: 123n });
+  e.receipt.logs[0] = { address: BASE.ESCROW, ...iface.encodeEventLog(iface.getEvent('Purchased'), [0n, ADMIN, 2n, ethers.ZeroAddress, 246n]) };
+  await executeMarketPurchase(e);
+  assert.deepEqual(e.calls, [['buy-eth', '0', 2n, { value: 246n, chainId: 8453n }]]);
+  const one = purchaseFixture(); one.quantity = 3n; one.token.balanceOf = async () => 30000000n;
+  await assert.rejects(executeMarketPurchase(one), /lacks the expected purchase event/, 'a one-edition receipt never confirms a 3-edition buy');
+  const sold = purchaseFixture(); sold.quantity = 3n; sold.escrow.listings = async () => raw({ available: 2n });
+  await assert.rejects(executeMarketPurchase(sold), /Only 2 left/); assert.deepEqual(sold.calls, []);
+  for (const quantity of ['0', '1.5', '', 'x', 1001n]) {
+    const bad = purchaseFixture(); bad.quantity = quantity;
+    await assert.rejects(executeMarketPurchase(bad), /whole number|Only 1000 available/); assert.deepEqual(bad.calls, []);
+  }
+});
 test('public moderation uses chain/collection/token keys and only the Base steward can preview', () => {
   const key = moderationKey({ tokenId: '70' });
   assert.deepEqual(validateModeration({ version: 1, hidden: [key, key] }).hidden, [key]);
@@ -289,20 +312,26 @@ test('an open collaboration sale is offered from its own pool, bought one editio
 
   const listing = pooled.listings[1], iface = new ethers.Interface(POOLED_SALE_ABI), sent = [];
   let live = sale(), allowance = 0n;
-  const run = () => executePooledPurchase({ listing, account: BUYER, assertSession: async () => {}, status: () => {},
+  const run = (quantity = 1n) => executePooledPurchase({ listing, account: BUYER, assertSession: async () => {}, status: () => {}, quantity,
     provider: { getNetwork: async () => ({ chainId: 8453n }) },
     nftFor: () => ({ balanceOf: async () => 4444n }),
-    tokenFor: () => ({ balanceOf: async () => 10000000n, allowance: async () => allowance,
+    tokenFor: () => ({ balanceOf: async () => 100000000n, allowance: async () => allowance,
       approve: async (spender, amount) => { sent.push(['approve', spender, amount]); allowance = amount; return { wait: async () => ({ status: 1 }) }; } }),
     sale: { interface: iface, getSale: async () => live, paused: async () => false,
       buy: async (id, quantity, max) => { sent.push(['buy', id, quantity, max]);
-        const log = iface.encodeEventLog(iface.getEvent('Purchased'), [1, BUYER, 1, 10000000]);
+        const log = iface.encodeEventLog(iface.getEvent('Purchased'), [1, BUYER, quantity, max]);
         return { hash: '0xbuy', wait: async () => ({ status: 1, logs: [{ address: POOLED_SALE, topics: log.topics, data: log.data }] }) }; } } });
   assert.equal(await run(), '0xbuy');
   assert.deepEqual(sent, [['approve', POOLED_SALE, 10000000n], ['buy', '1', 1n, 10000000n]], 'approves exactly one edition and caps the price');
+  sent.length = 0; allowance = 0n;
+  assert.equal(await run(3n), '0xbuy');
+  assert.deepEqual(sent, [['approve', POOLED_SALE, 30000000n], ['buy', '1', 3n, 30000000n]], 'three editions in one capped transaction');
+  sent.length = 0; live = sale({ remaining: 2n });
+  await assert.rejects(run(3n), /Only 2 left/);
+  assert.equal(sent.length, 0);
   live = sale({ unitPrice: 12000000n });
   await assert.rejects(run(), /Sale changed/, 'a changed price is never paid without a fresh review');
-  assert.equal(sent.length, 2);
+  assert.equal(sent.length, 0);
 });
 
 const resale = await import('../js/supporter-resale.mjs');
@@ -440,4 +469,24 @@ test('buy links to a relisted escrow offer follow the one later listing of the s
   for (const listings of [[offer('2')], [offer('28', { priceAmount: 100000000n })], [offer('28'), offer('29')],
     [offer('pool-0', { pool: true }), offer('resale-28', { resale: true })]])
     assert.equal(await resolvePurchaseListing([product(listings)], '3', read), null);
+});
+test('resale buys of several editions pay the quoted total once and check the receipt quantity', async () => {
+  const iface = new ethers.Interface(resale.RESALE_ABI), sent = [];
+  const listing = { purchasable: true, listingId: 4n, priceAmount: 10000000n, priceToken: BASE.USDC, seller: HOLDER,
+    nftContract: BASE.DNFT, tokenId: '70', available: 5n };
+  let live = { active: true, quantity: 5n, unitPrice: 10000000n, payToken: BASE.USDC, seller: HOLDER, collection: BASE.DNFT, tokenId: 70n };
+  const run = quantity => resale.executeResalePurchase({ listing, quantity, account: ADMIN, assertSession: async () => {}, status: () => {},
+    provider: { getNetwork: async () => ({ chainId: 8453n }) },
+    tokenFor: () => ({ balanceOf: async () => 50000000n, allowance: async () => 0n,
+      approve: async (spender, amount) => { sent.push(['approve', spender, amount]); return { wait: async () => ({ status: 1 }) }; } }),
+    listings: { interface: iface, getListing: async () => live, paused: async () => false, quote: async () => ({}),
+      purchaseWithToken: async (id, quantity, max) => { sent.push(['buy', id, quantity, max]);
+        const log = iface.encodeEventLog(iface.getEvent('Purchased'), [id, ADMIN, HOLDER, quantity, BASE.USDC, max]);
+        return { hash: '0xresale', wait: async () => ({ status: 1, logs: [{ address: resale.SUPPORTER_LISTINGS, ...log }] }) }; } } });
+  assert.equal(await run(3n), '0xresale');
+  assert.deepEqual(sent, [['approve', resale.SUPPORTER_LISTINGS, 30000000n], ['buy', 4n, 3n, 30000000n]]);
+  sent.length = 0; live = { ...live, quantity: 2n };
+  await assert.rejects(run(3n), /Only 2 left/);
+  await assert.rejects(run(6n), /between 1 and 5/);
+  assert.deepEqual(sent, []);
 });

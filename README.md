@@ -98,7 +98,7 @@ Prepared releases
 are verified without connecting a wallet; click their collectible to review/buy.
 **DecentHead v2.0.0: Base token 70, escrow listing 0, 10 USDC per edition.**
 Stock and sale status are checked live; use the collectible's card to review current
-terms and purchase one edition in Market. Its mint/listing evidence is published on the
+terms and purchase one or more editions in one transaction. Its mint/listing evidence is published on the
 [official Head release](https://github.com/TheJollyLaMa/DecentHead/releases/tag/v2.0.0).
 Market's own next version and Supporter edition remain separate upcoming work.
 

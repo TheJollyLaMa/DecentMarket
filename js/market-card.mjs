@@ -2,7 +2,7 @@ import { BASE } from './supporter-mint.mjs';
 import { resolveCollectibleAsset } from './supporter-display.mjs';
 import { collectibleArtwork, collectibleEditionDetails } from './market-card-view.mjs';
 import { element, externalLink, openMarketDialog } from './market-dialog.mjs';
-import { assetKey, listingPrices, loadMarketListings, purchaseMarketListing } from './market-listings.mjs';
+import { assetKey, listingPrices, loadMarketListings, purchaseMarketListing, purchaseQuantity } from './market-listings.mjs';
 import { visibleMarketProducts } from './market-moderation.mjs';
 import { dnftCategory } from './market-filters.mjs';
 import { walletBadge } from './supporter-resale.mjs';
@@ -66,33 +66,55 @@ export function openCollectibleCard(product) {
     if (listing.resale && !listing.fromCreator) heading.append(' · sold by ', walletBadge(listing.seller));
     offers.append(heading);
     offers.append(element('p', listing.status));
+    const available = BigInt(listing.available);
+    const row = element('div', undefined, 'market-resale-form');
+    let quantity;
+    if (listing.purchasable && available > 1n) {
+      quantity = element('input');
+      quantity.type = 'number'; quantity.min = '1'; quantity.max = String(available); quantity.value = '1';
+      quantity.setAttribute('aria-label', 'Editions to buy');
+      row.append(quantity);
+    }
+    const chosen = () => { try { return purchaseQuantity(quantity ? quantity.value : '1', available); } catch { return null; } };
+    const buyButtons = [];
+    const label = () => {
+      const count = chosen();
+      for (const { button, method } of buyButtons) {
+        button.textContent = count ? `Buy ${count === 1n ? 'one' : count} · ${listingPrices(listing, count).find(p => p.method === method).label}`
+          : `Buy · choose 1–${available}`;
+        button.disabled = !listing.purchasable || !count;
+      }
+    };
     for (const price of listingPrices(listing)) {
       const button = element('button', `Buy one · ${price.label}`);
       button.disabled = !listing.purchasable;
+      buyButtons.push({ button, method: price.method });
       button.onclick = async () => {
         if (busy) return;
+        const count = chosen();
+        if (!count) return;
         if (!purchaseWalletReady()) {
           busy = true; button.disabled = true;
           dialog.addEventListener('cancel', preventClose);
           status.textContent = 'Confirm wallet connection. No purchase will be submitted until you choose Buy again.';
           try {
             await connectPurchaseWallet();
-            status.textContent = 'Wallet connected on Base. Review the price, then choose Buy again to purchase one edition.';
+            status.textContent = 'Wallet connected on Base. Review the price, then choose Buy again to purchase.';
           } catch (error) {
             console.error('[Market wallet connection]', error);
             status.textContent = `${error.code === 4001 || error.code === 'ACTION_REJECTED' ? 'Wallet connection declined.' : error.shortMessage || error.message} No purchase submitted. You can try Buy again.`;
           } finally {
-            busy = false; button.disabled = !listing.purchasable;
+            busy = false; button.disabled = !listing.purchasable || !chosen();
             dialog.removeEventListener('cancel', preventClose);
           }
           return;
         }
         busy = true;
-        offers.querySelectorAll('button').forEach(button => { button.disabled = true; });
+        offers.querySelectorAll('button, input').forEach(node => { node.disabled = true; });
         dialog.addEventListener('cancel', preventClose);
         try {
-          const hash = await purchaseMarketListing(listing, price.method, message => { status.textContent = message; });
-          status.textContent = 'Edition purchased and confirmed. Welcome to its story. ';
+          const hash = await purchaseMarketListing(listing, price.method, message => { status.textContent = message; }, count);
+          status.textContent = `${count === 1n ? 'Edition' : `${count} editions`} purchased and confirmed. Welcome to its story. `;
           addLink(status, 'View your receipt ↗', `https://basescan.org/tx/${hash}`);
           document.dispatchEvent(new Event('market:refresh-listings'));
         } catch (error) {
@@ -102,8 +124,10 @@ export function openCollectibleCard(product) {
           busy = false; dialog.removeEventListener('cancel', preventClose);
         }
       };
-      offers.append(button);
+      row.append(button);
     }
+    if (quantity) quantity.oninput = () => { if (!busy) label(); };
+    offers.append(row);
     if (!listing.pool && !listing.resale) {
       const steward = stewardWithdrawControl(listing, { lock, unlock });
       stewardControls.push(steward);
