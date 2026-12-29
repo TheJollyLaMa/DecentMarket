@@ -162,8 +162,10 @@ listed editions back for gifts or to unlist them, open the card and use
 ☥ Steward → 🎁 Move to my wallet (see [`docs/ESCROW.md`](./docs/ESCROW.md)).
 Sales money waits on Base until collected: escrow listing sales in the treasury,
 seller and creator sales as DecentSupporterListings credits. Whenever a
-connected wallet has some waiting, the Market shows **💰 Collect N USDC**; one
-press moves it all into that wallet.
+connected wallet has some waiting, the Market shows **💰 Collect N USDC**.
+Canopy creator sales credit the same Base balance. The Market checks again
+when you return and every minute while visible. Reading the alert does not
+dismiss it. Collect here **or** withdraw in Canopy's **For You**, not both.
 
 **What you already hold:** connect your wallet to see the exact count on both
 faces of each owned star (**🎒 ×N**), its NFT card and its catalog row. Cards
