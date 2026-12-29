@@ -129,8 +129,11 @@ export function openCollectibleCard(product) {
     if (quantity) quantity.oninput = () => { if (!busy) label(); };
     offers.append(row);
     if (!listing.pool && !listing.resale) {
+      // The steward owns the escrow, so buying here would only pay their own treasury; they move editions instead.
       const steward = stewardWithdrawControl(listing, { lock, unlock });
-      stewardControls.push(steward);
+      const sync = () => { steward.sync(); row.hidden = !steward.node.hidden; };
+      sync();
+      stewardControls.push({ sync });
       offers.append(steward.node);
     }
   }

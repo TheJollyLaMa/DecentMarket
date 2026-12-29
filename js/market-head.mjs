@@ -1,5 +1,6 @@
 import '../vendor/decent-head/2.0.0/js/main.js';
 import { openAdminPortal, openProfilePortal } from './market-portals.mjs';
+import { mountEarningsAlert } from './market-earnings.mjs';
 
 for (const header of document.querySelectorAll('decent-header')) {
   const wallet = header.shadowRoot?.querySelector('wallet-connect');
@@ -45,3 +46,5 @@ for (const header of document.querySelectorAll('decent-header')) {
     };
   }
 }
+
+mountEarningsAlert();

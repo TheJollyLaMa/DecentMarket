@@ -5,7 +5,8 @@ import { publicMarketProvider } from './market-gallery.mjs';
 import { dnftCategory } from './market-filters.mjs';
 import { ADMIN } from './market-moderation.mjs';
 import { RESALE_ABI, RESALE_NFT_ABI, SUPPORTER_LISTINGS, delistCall, formatUsdc, readResaleTerms, readSellerDesk,
-  repriceCall, resaleSplit, sellCalls, sendWalletCalls, stewardResalePlan, withdrawCall } from './supporter-resale.mjs';
+  repriceCall, resaleSplit, sellCalls, sendWalletCalls, stewardResalePlan } from './supporter-resale.mjs';
+import { TREASURY_ABI, collectCalls, readEarnings, usdcAmount } from './market-earnings.mjs';
 
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 const COLLECTIONS = [BASE.DNFT, BASE.DNFT_BUSKING];
@@ -30,6 +31,7 @@ async function withBase(work) {
 function reads(rpc) {
   const provider = publicMarketProvider(ethers, rpc);
   return { provider, listings: new ethers.Contract(SUPPORTER_LISTINGS, RESALE_ABI, provider),
+    escrow: new ethers.Contract(BASE.ESCROW, TREASURY_ABI, provider),
     nftFor: address => new ethers.Contract(address, RESALE_NFT_ABI, provider),
     sourceFor: address => new ethers.Contract(address, ['function productCreator(uint256) view returns(address)'], provider) };
 }
@@ -77,8 +79,9 @@ export function renderResaleDesk(root, address) {
   events.forEach(name => document.addEventListener(name, grown));
   void (async () => {
     try {
-      const { desk, holdings } = await withBase(async ({ listings, nftFor, sourceFor }) => {
+      const { desk, earnings, holdings } = await withBase(async ({ listings, escrow, nftFor, sourceFor }) => {
         const desk = await readSellerDesk({ listings, seller: address });
+        const earnings = await readEarnings({ listings, escrow, address });
         const holdings = [];
         for (const product of known()) {
           const collection = product.nftContract || BASE.DNFT;
@@ -86,17 +89,21 @@ export function renderResaleDesk(root, address) {
           if (held > 0n) holdings.push({ product, collection, held,
             terms: await readResaleTerms({ listings, nft: nftFor(collection), sourceFor, collection, tokenId: product.tokenId, seller: address }) });
         }
-        return { desk, holdings };
+        return { desk, earnings, holdings };
       });
       if (!section.isConnected) return;
-      status.textContent = holdings.length || desk.listings.length || desk.owed ? '' :
+      status.textContent = holdings.length || desk.listings.length || earnings.total ? '' :
         'No Supporter tokens in this wallet yet. Pick one up in the Market and it will show here, ready to resell.';
-      if (desk.owed > 0n) {
+      if (earnings.total > 0n) {
         const row = element('div', undefined, 'market-resale-row');
-        row.append(element('p', `💰 ${formatUsdc(desk.owed)} USDC from your sales and royalties is waiting for you.`));
-        const collect = element('button', `Collect ${formatUsdc(desk.owed)} to your wallet`);
+        row.append(element('p', `💰 ${usdcAmount(earnings.total)} from your ${earnings.treasury > 0n ? 'Market treasury, ' : ''}sales and royalties is waiting for you.`));
+        const collect = element('button', `Collect ${usdcAmount(earnings.total)} to your wallet`);
         const note = element('p'); note.setAttribute('role', 'status');
-        collect.onclick = async () => { if (await act(collect, note, async () => [withdrawCall()], '✨ Collected. The USDC is in your wallet.')) setTimeout(rerender, 1500); };
+        collect.onclick = async () => {
+          if (!await act(collect, note, async () => collectCalls(earnings), '✨ Collected. The USDC is in your wallet.')) return;
+          document.dispatchEvent(new Event('market:earnings-collected'));
+          setTimeout(rerender, 1500);
+        };
         row.append(collect, note); section.append(row);
       }
       for (const { product, collection, held, terms } of holdings) {

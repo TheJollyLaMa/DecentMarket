@@ -75,7 +75,8 @@ export function stewardWithdrawControl(listing, { lock = () => {}, unlock = () =
   move.type = 'button';
   const info = element('details', undefined, 'market-info');
   info.append(element('summary', 'ⓘ'), element('p', 'Sends editions from this sale to your wallet for gifts or campaigns. '
-    + 'The rest stays for sale at the same price under a new listing number; existing buy links follow it. Move them all to unlist.'));
+    + 'The rest stays for sale at the same price under a new listing number; existing buy links follow it. Move them all to unlist. '
+    + 'Buyers\' USDC lands in the Market treasury; 💰 Collect moves it to your wallet.'));
   form.append(quantity, move, info);
   const status = element('p'); status.setAttribute('role', 'status');
   box.append(element('h4', '☥ Steward'), form, status);

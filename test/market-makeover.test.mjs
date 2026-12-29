@@ -5,6 +5,7 @@ import { BASE, ethers, validateRelease } from '../js/supporter-mint.mjs';
 import { assetKey, listingPrices, listingTerms, readFundedListings, executeMarketPurchase, MARKET_ESCROW_ABI, parseMarketPurchase, parseSupporterPrice,
   readPooledSales, mergePooledSales, executePooledPurchase, POOLED_SALE, POOLED_SALE_ABI, resolvePurchaseListing } from '../js/market-listings.mjs';
 import { ESCROW_STEWARD_ABI, stewardWithdrawPlan } from '../js/market-steward.mjs';
+import { TREASURY_ABI, collectCalls, readEarnings } from '../js/market-earnings.mjs';
 import { validateModeration, moderationKey, isMarketAdmin, ADMIN } from '../js/market-moderation.mjs';
 import { coinCaption, starPoints } from '../js/market-coin.mjs';
 import { COIN_RADIUS, SPIRAL_RADIUS, timelinePosition, viewingDistance, nearbyFlipKeys, advanceStarDepth } from '../js/market-flight.mjs';
@@ -489,4 +490,19 @@ test('resale buys of several editions pay the quoted total once and check the re
   await assert.rejects(run(3n), /Only 2 left/);
   await assert.rejects(run(6n), /between 1 and 5/);
   assert.deepEqual(sent, []);
+});
+
+test('earnings add escrow treasury sales only for the escrow owner and collect everything in one press', async () => {
+  const SELLER = '0x476E2651BF97dE8a26e4A05a9c8e00A6EFa1390c';
+  const listings = { owed: async (account, token) => { assert.equal(token, BASE.USDC); return account === SELLER ? 1800000n : 0n; } };
+  const escrow = { owner: async () => ADMIN, getBalance: async token => { assert.equal(token, BASE.USDC); return 30000000n; } };
+  assert.deepEqual(await readEarnings({ listings, escrow, address: SELLER }), { owed: 1800000n, treasury: 0n, total: 1800000n });
+  const steward = await readEarnings({ listings, escrow, address: ADMIN.toLowerCase() });
+  assert.deepEqual(steward, { owed: 0n, treasury: 30000000n, total: 30000000n });
+  assert.deepEqual(collectCalls({ owed: 0n, treasury: 0n }), []);
+  const calls = collectCalls({ owed: 1800000n, treasury: 30000000n });
+  const resaleIface = new ethers.Interface(resale.RESALE_ABI), treasury = new ethers.Interface(TREASURY_ABI);
+  assert.deepEqual(calls.map(c => c.to), [resale.SUPPORTER_LISTINGS, BASE.ESCROW]);
+  assert.deepEqual([...resaleIface.decodeFunctionData('withdraw', calls[0].data)], [BASE.USDC]);
+  assert.deepEqual([...treasury.decodeFunctionData('withdrawToken', calls[1].data)].map(String), [BASE.USDC, '30000000', 'Decent Market sales payout']);
 });
