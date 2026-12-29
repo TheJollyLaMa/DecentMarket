@@ -50,19 +50,31 @@ export function mountEarningsAlert(doc = document) {
   box.hidden = true;
   box.setAttribute('aria-live', 'polite');
   doc.body.append(box);
-  let generation = 0, busy = false, shown = null;
-  // DecentHead emits on every identity update, so only a new address (or a collect) triggers another Base read.
+  let generation = 0, busy = false, shown = null, displayed = null, checkedAt = 0;
   const check = async (force = false) => {
-    if (busy) return;
     const state = globalThis.DecentHead?.getWallet?.().snapshot();
     const address = state?.connected && state.address ? state.address.toLowerCase() : null;
-    if (!force && address === shown) return;
-    shown = address;
+    if (address !== shown) {
+      shown = address;
+      box.hidden = true;
+      displayed = null;
+      busy = false;
+    } else if (!force || busy) return;
     const run = ++generation;
-    if (!address) { box.hidden = true; return; }
+    if (!address) return;
+    checkedAt = Date.now();
     let earnings;
-    try { earnings = await readEarningsOnBase(state.address); } catch { shown = null; return; }
+    try { earnings = await readEarningsOnBase(state.address); }
+    catch (error) {
+      if (run !== generation) return;
+      console.warn('[Market earnings] Cannot refresh the balance', error);
+      if (displayed?.total > 0n) box.querySelector('[role=status]').textContent = 'Last known balance. Retrying on Base…';
+      displayed = null;
+      return;
+    }
     if (run !== generation || busy) return;
+    if (displayed?.owed === earnings.owed && displayed.treasury === earnings.treasury) return;
+    displayed = earnings;
     if (earnings.total === 0n) { box.hidden = true; return; }
     const amount = usdcAmount(earnings.total);
     const collect = element('button', `💰 Collect ${amount}`);
@@ -74,23 +86,37 @@ export function mountEarningsAlert(doc = document) {
     box.replaceChildren(element('strong', `${amount} from your sales is ready`), collect, info, status);
     box.hidden = false;
     collect.onclick = async () => {
+      const collecting = ++generation;
       busy = true; collect.disabled = true;
       try {
         const hash = await collectEarnings(earnings, text => { status.textContent = text; });
+        if (generation !== collecting) return;
+        displayed = null;
         status.textContent = `✨ ${amount} is in your wallet. `;
         const link = hash && externalLink('Receipt ↗', `https://basescan.org/tx/${hash}`);
         if (link) status.append(link);
         collect.hidden = true;
-        setTimeout(() => { busy = false; void check(true); }, 8000);
+        setTimeout(() => {
+          if (generation !== collecting) return;
+          busy = false; void check(true);
+        }, 8000);
       } catch (error) {
         console.error('[Market earnings]', error);
+        if (generation !== collecting) return;
         status.textContent = error.code === 4001 || error.code === 'ACTION_REJECTED' ? 'Declined in your wallet. Nothing changed.'
           : `${error.shortMessage || error.message}`;
         busy = false; collect.disabled = false;
       }
     };
   };
+  // A sale or withdrawal in Canopy changes Base without emitting a Market wallet event.
+  const recheck = () => {
+    if (shown && !doc.hidden && Date.now() - checkedAt >= 5000) void check(true);
+  };
   window.addEventListener('decenthead:wallet', () => { void check(); });
+  window.addEventListener('focus', recheck);
+  doc.addEventListener('visibilitychange', recheck);
+  window.setInterval(recheck, 60000);
   doc.addEventListener('market:earnings-collected', () => { void check(true); });
   void check();
   return { node: box, check };
