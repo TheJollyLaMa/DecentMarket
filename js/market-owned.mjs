@@ -1,5 +1,5 @@
 // How many editions of each Market DNFT the connected wallet already holds (the Canopy's edition-wallet badges, for the
-// Market). Stars and cards register what they show with `watchOwned`; one balanceOfBatch per collection reads them on
+// Market). Stars and cards register what they show with `watchOwned`; balanceOfBatch reads each collection on
 // Base and `market:owned-counts` tells everyone to redraw.
 import { ethers, BASE } from './supporter-mint.mjs';
 import { assetKey } from './market-listings.mjs';
@@ -8,9 +8,10 @@ import { element } from './market-dialog.mjs';
 
 const BATCH_ABI = ['function balanceOfBatch(address[],uint256[]) view returns(uint256[])'];
 const CHUNK = 100;
+const baseNft = (contract, provider) => new ethers.Contract(contract, BATCH_ABI, provider);
 
 /** `address`'s balance of each product keyed by assetKey, plus the keys whose collection could not be read. */
-export async function readOwnedCounts({ address, products, nftFor }) {
+export async function readOwnedCounts({ address, products, nftFor = baseNft }) {
   const groups = new Map();
   for (const product of products) {
     const contract = product.nftContract || BASE.DNFT, tokenId = String(product.tokenId);
@@ -23,12 +24,16 @@ export async function readOwnedCounts({ address, products, nftFor }) {
     const entries = [...items];
     for (let start = 0; start < entries.length; start += CHUNK) {
       const chunk = entries.slice(start, start + CHUNK);
+      const accounts = chunk.map(() => address), ids = chunk.map(([, id]) => id);
       try {
-        const balances = await nftFor(contract).balanceOfBatch(chunk.map(() => address), chunk.map(([, id]) => id));
-        if (balances.length !== chunk.length) throw new Error(`${contract} returned ${balances.length} of ${chunk.length} balances`);
-        chunk.forEach(([key], index) => counts.set(key, BigInt(balances[index])));
-      } catch (error) {
-        console.error('[Market owned editions]', contract, error);
+        const balances = await readOnBase(ethers, async provider => {
+          const values = await nftFor(contract, provider).balanceOfBatch(accounts, ids);
+          if (values.length !== chunk.length) throw new Error(`${contract} returned ${values.length} of ${chunk.length} balances`);
+          return Array.from(values, BigInt);
+        }, `Market owned editions ${contract}`);
+        chunk.forEach(([key], index) => counts.set(key, balances[index]));
+      } catch {
+        // readOnBase logged each failed attempt. Keep successful batches from this and other collections.
         chunk.forEach(([key]) => failed.add(key));
       }
     }
@@ -73,10 +78,11 @@ async function refresh() {
   reading = true;
   let result;
   try {
-    result = await readOnBase(ethers, provider => readOwnedCounts({ address: holder, products: wanted,
-      nftFor: contract => new ethers.Contract(contract, BATCH_ABI, provider) }), 'Market owned editions');
-  } catch { result = { counts: new Map(), failed: new Set(wanted.map(assetKey)) }; }
-  finally { reading = false; }
+    result = await readOwnedCounts({ address, products: wanted });
+  } catch (error) {
+    console.error('[Market owned editions]', error);
+    result = { counts: new Map(), failed: new Set(wanted.map(assetKey)) };
+  } finally { reading = false; }
   if (run === generation) {
     // A refresh keeps the old counts on screen until the new ones arrive, so badges never blink off.
     if (refreshAll) { stale = false; counts.clear(); failed.clear(); }
