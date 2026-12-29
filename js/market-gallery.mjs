@@ -4,6 +4,19 @@ export function publicMarketProvider(ethers, rpcUrl) {
   return new ethers.JsonRpcProvider(request, undefined, { batchMaxCount: 10 });
 }
 
+const BASE_RPCS = ['https://mainnet.base.org', 'https://base-rpc.publicnode.com'];
+/** Runs `read(provider)` on a public Base RPC, moving to the next one when it is busy or failing. */
+export async function readOnBase(ethers, read, label = 'Market') {
+  let failure;
+  for (const rpc of BASE_RPCS) {
+    const provider = publicMarketProvider(ethers, rpc);
+    try { return await read(provider); }
+    catch (error) { failure = error; console.error(`[${label} RPC]`, rpc, error); }
+    finally { provider.destroy(); }
+  }
+  throw failure;
+}
+
 export function resolveMarketAsset(uri) {
   if (typeof uri !== 'string' || !uri) return '';
   if (uri.startsWith('ipfs://')) {

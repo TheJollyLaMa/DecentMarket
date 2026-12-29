@@ -3,14 +3,13 @@
 // pay the Market treasury, which only the escrow owner can withdraw.
 import { ethers, BASE } from './supporter-mint.mjs';
 import { element, externalLink } from './market-dialog.mjs';
-import { publicMarketProvider } from './market-gallery.mjs';
+import { readOnBase } from './market-gallery.mjs';
 import { RESALE_ABI, SUPPORTER_LISTINGS, sendWalletCalls, withdrawCall } from './supporter-resale.mjs';
 
 export const TREASURY_ABI = ['function owner() view returns(address)', 'function getBalance(address) view returns(uint256)',
   'function withdrawToken(address,uint256,string)'];
 const treasuryIface = new ethers.Interface(TREASURY_ABI);
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
-const RPCS = ['https://mainnet.base.org', 'https://base-rpc.publicnode.com'];
 export const usdcAmount = units => `${ethers.formatUnits(units, 6).replace(/\.0+$/, '')} USDC`;
 
 /** USDC credited to `address` from sales and royalties, plus the Market treasury balance when `address` owns the escrow. */
@@ -30,18 +29,9 @@ export function collectCalls({ owed, treasury }) {
 }
 
 /** `readEarnings` on Base, moving to the next public RPC when one is busy or failing. */
-export async function readEarningsOnBase(address) {
-  let failure;
-  for (const rpc of RPCS) {
-    const provider = publicMarketProvider(ethers, rpc);
-    try {
-      return await readEarnings({ address, listings: new ethers.Contract(SUPPORTER_LISTINGS, RESALE_ABI, provider),
-        escrow: new ethers.Contract(BASE.ESCROW, TREASURY_ABI, provider) });
-    } catch (error) { failure = error; console.error('[Market earnings RPC]', rpc, error); }
-    finally { provider.destroy(); }
-  }
-  throw failure;
-}
+export const readEarningsOnBase = address => readOnBase(ethers, provider => readEarnings({ address,
+  listings: new ethers.Contract(SUPPORTER_LISTINGS, RESALE_ABI, provider),
+  escrow: new ethers.Contract(BASE.ESCROW, TREASURY_ABI, provider) }), 'Market earnings');
 
 /** Sends the collect calls from the connected wallet and resolves to the last receipt hash. */
 export async function collectEarnings(earnings, status) {

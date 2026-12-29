@@ -8,6 +8,7 @@ import { dnftCategory } from './market-filters.mjs';
 import { walletBadge } from './supporter-resale.mjs';
 import { connectPurchaseWallet, purchaseWalletReady, trackPurchaseWallet } from './market-wallet-controls.mjs';
 import { stewardWithdrawControl } from './market-steward.mjs';
+import { ownedLine, ownedPill, watchOwned } from './market-owned.mjs';
 
 const addLink = (root, label, url) => { const link = externalLink(label, url); if (link) root.append(link); };
 export function openCollectibleCard(product) {
@@ -19,6 +20,13 @@ export function openCollectibleCard(product) {
   const info = element('section');
   info.append(element('p', metadata.description || 'A Decent digital keepsake.'));
   if (tokenId !== undefined) info.append(element('p', `Base · DNFT #${tokenId}`, 'market-token-label'));
+  const owned = ownedLine(element('p'), product);
+  owned.setAttribute('aria-live', 'polite');
+  info.append(owned);
+  const syncOwned = () => ownedLine(owned, product);
+  document.addEventListener('market:owned-counts', syncOwned);
+  dialog.addEventListener('close', () => document.removeEventListener('market:owned-counts', syncOwned), { once: true });
+  watchOwned([product]);
   const offers = element('section', undefined, 'market-offers');
   if (!listings.length) offers.append(element('p', 'Not verified for sale in this Base escrow. A metadata price alone is not an active listing.'));
   let busy = false;
@@ -181,12 +189,15 @@ export function openMarketCatalog(products, { supporters = false } = {}) {
     for (const product of items) {
       const button = element('button');
       button.append(element('strong', product.metadata?.name || `DNFT #${product.tokenId}`));
+      const pill = ownedPill(product);
+      if (pill) button.append(pill);
       for (const listing of product.listings || []) button.append(element('span',
         `${listingPrices(listing).map(p => p.label).join(' or ')} · ${listing.available} editions · ${listing.status}`));
       button.onclick = () => openCollectibleCard(product);
       rows.append(button);
     }
     if (!items.length) rows.append(element('p', 'No verified listings loaded. Check the status in the filter panel and refresh to retry.'));
+    watchOwned(items);
   };
   let currentProducts = products;
   const moderated = () => render(visibleMarketProducts(currentProducts).filter(p => !supporters || dnftCategory(p.metadata) === 'supporter'));
@@ -194,9 +205,11 @@ export function openMarketCatalog(products, { supporters = false } = {}) {
   const update = event => { currentProducts = event.detail.products; moderated(); };
   document.addEventListener('market:listed-products', update);
   document.addEventListener('market:moderation', moderated);
+  document.addEventListener('market:owned-counts', moderated);
   document.getElementById('market-catalog').addEventListener('close', () => {
     document.removeEventListener('market:listed-products', update);
     document.removeEventListener('market:moderation', moderated);
+    document.removeEventListener('market:owned-counts', moderated);
   }, { once: true });
   body.append(rows);
 }

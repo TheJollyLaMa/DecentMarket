@@ -164,6 +164,12 @@ Sales money waits on Base until collected: escrow listing sales in the treasury,
 seller and creator sales as DecentSupporterListings credits. Whenever a
 connected wallet has some waiting, the Market shows **💰 Collect N USDC**; one
 press moves it all into that wallet.
+
+**What you already hold:** with a wallet connected, each star carries a gold
+**🎒 ×N** disc, each card says **🎒 N in your wallet** and catalog rows get a
+pill. One `balanceOfBatch` per collection reads them on Base; they refresh after
+purchases, steward moves and wallet switches. Editions still in the escrow are
+listed stock, not counted as yours.
 The contract accepts BNUT deposits from any wallet after approval; the existing
 advanced deposit form is in the steward panel.
 
