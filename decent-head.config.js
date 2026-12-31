@@ -21,7 +21,7 @@ window.DECENT_CONFIG = {
     { label: 'Source and license', url: 'https://github.com/TheJollyLaMa/DecentMarket' },
     { label: 'Supporter Release Studio', url: './supporter.html' },
     { label: 'Supporter Studio drafts (preview only)', url: './studio.html' },
-    { label: 'Agency marathon', url: 'https://a-decent-agency.github.io/' },
+    { label: 'Agency marathon', url: 'https://decentagency.space/' },
   ],
   relatedDapps: [
     { label: 'DecentHead v2.0.0', url: 'https://thejollylama.github.io/DecentHead/' },
