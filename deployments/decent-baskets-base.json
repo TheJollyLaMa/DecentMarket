@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "chainId": 8453,
+  "contract": "DecentBaskets",
+  "admin": "0xcAeEd8422fB5682C298B7F0971906d446fFd4e7a",
+  "agency": "0xcAeEd8422fB5682C298B7F0971906d446fFd4e7a",
+  "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "constructorArgs": [
+    "0xcAeEd8422fB5682C298B7F0971906d446fFd4e7a",
+    "0xcAeEd8422fB5682C298B7F0971906d446fFd4e7a",
+    "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+  ],
+  "deploymentDataHash": "0x27bf405911cc9afdfbfcfce3ece4f536b03f011bfb74588bc76fd3823534ff8a",
+  "terms": "One ERC-721 per fixed basket of 1-32 Base ERC-20/721/1155 rows; own USDC price; maker's first sale has no royalty, later sales through the contract pay 10% to the Agency; holders can always unpack; administrator can pause, return a paused basket to its holder and recover only unreserved assets",
+  "sourceVerified": true,
+  "transactionHash": "0x7776d4f8664565685e1cc9b699a96430b293fd585bde2a37a422dee3951d26bc",
+  "address": "0x435a9c0dB7234E31AF25cA4aDbEa86366C202E0b",
+  "blockNumber": 78272784,
+  "deployedAt": "2027-01-01T23:08:52.000Z",
+  "liveSmokeTest": {
+    "basket": "1",
+    "held": {
+      "owner": "0xcAeEd8422fB5682C298B7F0971906d446fFd4e7a",
+      "uri": "ipfs://decentbaskets-live-smoke-test",
+      "contents": [
+        [
+          "2",
+          "0xe63EC9f8228720bAAC2fD528C0A6d06B3Dc5439B",
+          "85",
+          "1"
+        ]
+      ],
+      "inContract": "1"
+    },
+    "supporterBalance": [
+      "81",
+      "81"
+    ],
+    "txs": {
+      "approve": "0x06d38621d3579e4898077b7a1dee60b7cdcb9ca59c0d5a98565abc7dcc430a86",
+      "pack": "0xebe3ee486da2c825905cf8911aefc8704046ad95e74c0bcf75ba60a6f0fd769c",
+      "unpack": "0x9f5d894b6837fcf06c0110de35b64655a76904189b1c7e88944ec4fff32f2a34",
+      "revoke": "0x3134851b9b33adecaf3ab08cea512867a225a58a6bd9d7fef7838634fcf72192"
+    },
+    "checkedAt": "2027-01-01T23:12:21.192Z"
+  }
+}
