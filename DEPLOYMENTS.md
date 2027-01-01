@@ -24,11 +24,25 @@ Single source of truth for all on-chain deployments of DecentMarket smart contra
 | Base Mainnet | DecentSupporterListings | v0.1 | `0x77a4D39E1926dB9870De6172aB8079c2CfA68946` | inline in `js/` clients | [BaseScan verified source](https://basescan.org/address/0x77a4D39E1926dB9870De6172aB8079c2CfA68946#code) |
 | Base Mainnet | DecentPooledSale (per-sale pooled DVert editions, #102) | v0.1 | `0x01718253239f2C94913da8Ace63CbA0B64668791` | `abis/DecentPooledSale_v0.1.json` | [BaseScan verified source](https://basescan.org/address/0x01718253239f2C94913da8Ace63CbA0B64668791#code) |
 | Base Mainnet | DecentCollabSplit (clone implementation; one clone per collaboration) | v0.1 | `0xA83BB2434d55d7992c68Cd6D91B51628c306e13F` | `abis/DecentCollabSplit_v0.1.json` | [BaseScan verified source](https://basescan.org/address/0xA83BB2434d55d7992c68Cd6D91B51628c306e13F#code) |
+| Base Mainnet | DecentBaskets (redeemable Supporter baskets, #114) | v0.1 | `0x435a9c0dB7234E31AF25cA4aDbEa86366C202E0b` | `abis/DecentBaskets_v0.1.json` | [BaseScan verified source](https://basescan.org/address/0x435a9c0dB7234E31AF25cA4aDbEa86366C202E0b#code) |
 
 Everything in the Decent ecosystem now runs on Base. Polygon and Optimism rows
 are retired legacy history only; they are not used and receive no new listings.
 The Market app configures only Base (8453). The retired Polygon deploy script is
 kept for reference in `scripts/legacy/polygon/`.
+
+### DecentBaskets v0.1
+
+Deployed January 1, 2027 by decentagency.eth `0xcAeEd8422fB5682C298B7F0971906d446fFd4e7a`
+([transaction](https://basescan.org/tx/0x7776d4f8664565685e1cc9b699a96430b293fd585bde2a37a422dee3951d26bc)).
+The Agency is the administrator and the 10% resale recipient; prices are in Base USDC.
+A Base-fork rehearsal (`scripts/rehearse_decent_baskets_fork.js`) used real Supporter editions and USDC. It checked
+the exact pack, the maker's royalty-free first sale, a 10% resale, the exact unpack, a blocked pack while paused, blocked
+recovery of reserved assets, stray recovery and an emergency return. On mainnet, basket 1 held one Supporter #85 and
+was unpacked back to the Agency; the approval was revoked
+([pack](https://basescan.org/tx/0xebe3ee486da2c825905cf8911aefc8704046ad95e74c0bcf75ba60a6f0fd769c),
+[unpack](https://basescan.org/tx/0x9f5d894b6837fcf06c0110de35b64655a76904189b1c7e88944ec4fff32f2a34)).
+Record: `deployments/decent-baskets-base.json`.
 
 ### DeVert paid queue v0.1
 

@@ -1,4 +1,7 @@
-# DecentBaskets · local prototype, not deployed
+# DecentBaskets · v0.1 on Base
+
+Deployed at [`0x435a9c0dB7234E31AF25cA4aDbEa86366C202E0b`](https://basescan.org/address/0x435a9c0dB7234E31AF25cA4aDbEa86366C202E0b#code)
+(verified source). See `DEPLOYMENTS.md` for the rehearsal and live round trip.
 
 One ERC-721 represents one fixed basket of 1–32 Base asset rows. `pack` consumes
 only its caller's approvals, in token base units. Use `kind` 0 for a standard
@@ -20,8 +23,7 @@ DecentAirdrop distributes rather than holding assets and cannot back a wrapper.
 Use standard, exact-transfer assets only. Rebasing, transfer-tax, malicious or
 frozen assets may block redemption. Pausing blocks new packs and purchases;
 the administrator can return a basket to its holder or recover unreserved assets.
-Before any deployment: review token compatibility and recovery, rehearse on a
-Base fork, confirm settlement addresses, verify source on BaseScan and publish
-the reviewed contract identity. No production approvals are needed to test.
-
-Run `npx hardhat test test/DecentBaskets.test.js` locally.
+Run `npx hardhat test test/DecentBaskets.test.js` locally, and
+`BASE_FORK_RPC=https://base-rpc.publicnode.com npx hardhat run scripts/rehearse_decent_baskets_fork.js`
+against real Supporter editions without broadcasting. `scripts/deploy_decent_baskets.js` deploys and verifies;
+`scripts/smoke_decent_baskets_base.js` repeats the live pack-and-unpack round trip.
