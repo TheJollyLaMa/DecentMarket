@@ -67,6 +67,11 @@ contract DecentBaskets is ERC721, ERC2981, ERC721Holder, ERC1155Holder, Ownable,
         for (uint256 i; i < assets.length; ++i) {
             Asset calldata a = assets[i];
             require(a.token.code.length != 0 && a.token != address(this) && a.amount != 0, "Invalid asset");
+            for (uint256 j; j < i; ++j) {
+                if (assets[j].token == a.token) {
+                    require(assets[j].kind == a.kind && assets[j].id != a.id, "Duplicate or conflicting asset");
+                }
+            }
             if (a.kind == Kind.ERC20) {
                 require(a.id == 0 && !a.token.supportsInterface(type(IERC721).interfaceId) &&
                     !a.token.supportsInterface(type(IERC1155).interfaceId), "Not fungible");
@@ -148,9 +153,17 @@ contract DecentBaskets is ERC721, ERC2981, ERC721Holder, ERC1155Holder, Ownable,
     }
 
     function _send(Asset memory a, address to) private {
-        if (a.kind == Kind.ERC20) IERC20(a.token).safeTransfer(to, a.amount);
-        else if (a.kind == Kind.ERC721) IERC721(a.token).safeTransferFrom(address(this), to, a.id);
-        else IERC1155(a.token).safeTransferFrom(address(this), to, a.id, a.amount, "");
+        if (a.kind == Kind.ERC20) {
+            IERC20 coin = IERC20(a.token);
+            uint256 before = coin.balanceOf(to);
+            coin.safeTransfer(to, a.amount);
+            require(coin.balanceOf(to) == before + a.amount && coin.balanceOf(address(this)) >= reserved20[a.token],
+                "Inexact return");
+        } else if (a.kind == Kind.ERC721) {
+            IERC721(a.token).safeTransferFrom(address(this), to, a.id);
+        } else {
+            IERC1155(a.token).safeTransferFrom(address(this), to, a.id, a.amount, "");
+        }
     }
 
     function pause() external onlyOwner { _pause(); }

@@ -46,7 +46,7 @@ describe("DecentBaskets", function () {
   });
 
   it("rolls back a short deposit and cancels the old offer on transfer", async function () {
-    await expect(baskets.connect(maker).pack([...assets, [2, edition.target, 0, 5]], uri, 10)).to.be.reverted;
+    await expect(baskets.connect(maker).pack([assets[0], assets[1], [2, edition.target, 0, 6]], uri, 10)).to.be.reverted;
     expect(await usd.balanceOf(maker)).to.equal(50);
     expect(await nft.ownerOf(6)).to.equal(maker.address);
     await baskets.connect(maker).pack(assets, uri, 10);
@@ -57,5 +57,23 @@ describe("DecentBaskets", function () {
     await baskets.emergencyReturn(1);
     expect(await nft.ownerOf(6)).to.equal(buyer.address);
     expect(await usd.balanceOf(buyer)).to.equal(50);
+  });
+
+  it("rejects duplicates, stale offers and unapproved payments without losing backing", async function () {
+    const row = [2, edition.target, 0, 1];
+    await expect(baskets.connect(maker).pack([row, row], uri, 0)).to.be.revertedWith("Duplicate or conflicting asset");
+    await baskets.connect(maker).pack(assets, uri, 0);
+    await baskets.connect(maker).setPrice(1, 203);
+    await expect(baskets.connect(buyer).buy(1, maker, 200)).to.be.revertedWith("Offer changed");
+    await expect(baskets.connect(buyer).buy(1, maker, 203)).to.be.reverted;
+    expect(await baskets.ownerOf(1)).to.equal(maker.address);
+    await usd.mint(baskets, 12);
+    await baskets.pause();
+    await expect(baskets.connect(buyer).emergencyReturn(1)).to.be.revertedWithCustomError(baskets, "OwnableUnauthorizedAccount");
+    await baskets.recoverStray([0,usd.target,0,12], admin);
+    expect(await usd.balanceOf(baskets)).to.equal(50);
+    await baskets.connect(maker).unpack(1);
+    expect(await usd.balanceOf(maker)).to.equal(50);
+    await expect(baskets.connect(maker).unpack(1)).to.be.revertedWithCustomError(baskets, "ERC721NonexistentToken");
   });
 });
